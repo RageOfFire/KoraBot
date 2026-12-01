@@ -1,39 +1,116 @@
-const { Client, GatewayIntentBits, Partials, Collection } = require("discord.js")
-require("dotenv").config()
+require('dotenv').config();
+
+const { Client, GatewayIntentBits, Collection } = require('discord.js');
+const fs   = require('fs');
+const path = require('path');
+
+// Tăng limit vì có nhiều event handlers (combat, duel, boss, guild, dungeon, chat...)
+require('events').EventEmitter.defaultMaxListeners = 25;
 
 const client = new Client({
-    intents: [
-        GatewayIntentBits.Guilds,
-        GatewayIntentBits.GuildMessages,
-        GatewayIntentBits.GuildMembers,
-        GatewayIntentBits.DirectMessages,
-        GatewayIntentBits.DirectMessageReactions,
-        GatewayIntentBits.DirectMessageTyping,
-        GatewayIntentBits.MessageContent
-    ],
-    partials: [
-        Partials.Channel
-    ]
-})
+  intents: [
+    GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.MessageContent,   // đọc nội dung message (cần bật Privileged Intent)
+    GatewayIntentBits.DirectMessages,   // nhận DM
+    GatewayIntentBits.DirectMessageTyping,
+  ],
+});
 
-let bot = {
-    client,
-    prefix: process.env.PREFIX,
-    owner: ["279932957769072641"]
+// ── Load Slash Commands ───────────────────────────────────────────────────────
+client.commands = new Collection();
+
+function loadCommandsFromDir(dir) {
+  if (!fs.existsSync(dir)) return;
+  const entries = fs.readdirSync(dir, { withFileTypes: true });
+
+  for (const entry of entries) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      loadCommandsFromDir(fullPath); // Recursive — load sub-folders (rpg/, etc.)
+    } else if (entry.isFile() && entry.name.endsWith('.js')) {
+      const command = require(fullPath);
+      if (command?.data && command?.execute) {
+        client.commands.set(command.data.name, command);
+        console.log(`[CMD] Loaded: /${command.data.name}`);
+      }
+    }
+  }
 }
 
-client.commands = new Collection()
-client.events = new Collection()
-client.slashcommands = new Collection()
+loadCommandsFromDir(path.join(__dirname, 'slashcommands'));
 
-client.loadEvents = (bot, reload) => require("./handlers/events")(bot, reload)
-client.loadCommands = (bot, reload) => require("./handlers/commands")(bot, reload)
-client.loadSlashCommands = (bot, reload) => require("./handlers/slashcommands")(bot, reload)
+// ── Load Events ───────────────────────────────────────────────────────────────
+const eventsPath = path.join(__dirname, 'events');
+if (fs.existsSync(eventsPath)) {
+  const eventFiles = fs.readdirSync(eventsPath).filter((f) => f.endsWith('.js'));
+  for (const file of eventFiles) {
+    const event = require(path.join(eventsPath, file));
+    // Bỏ qua event kiểu cũ (run(bot, ...)) — chỉ load event có execute()
+    if (typeof event.execute !== 'function') {
+      console.log(`[EVENT] Skipped legacy event: ${file}`);
+      continue;
+    }
+    if (event.once) {
+      client.once(event.name, (...args) => event.execute(...args));
+    } else {
+      client.on(event.name, (...args) => event.execute(...args, client));
+    }
+    console.log(`[EVENT] Loaded: ${event.name} (${file})`);
+  }
+}
 
-client.loadEvents(bot, false)
-client.loadCommands(bot, false)
-client.loadSlashCommands(bot, false)
+// ── interactionCreate — Slash Commands ───────────────────────────────────────
+client.on('interactionCreate', async (interaction) => {
+  if (!interaction.isChatInputCommand()) return;
 
-module.exports = bot
+  const command = client.commands.get(interaction.commandName);
+  if (!command) return;
 
-client.login(process.env.TOKEN)
+  try {
+    await command.execute(interaction);
+  } catch (err) {
+    // Suppress lỗi 10062 (Unknown interaction) — không log spam
+    if (err.code === 10062) {
+      console.warn(`[WARN] /${interaction.commandName} interaction expired mid-execution`);
+      return;
+    }
+    console.error(`[ERROR] /${interaction.commandName}:`, err);
+    const msg = { content: '❌ Có lỗi xảy ra khi chạy lệnh này!', ephemeral: true };
+    if (interaction.deferred || interaction.replied) {
+      await interaction.editReply(msg).catch(() => {});
+    } else {
+      await interaction.reply(msg).catch(() => {});
+    }
+  }
+});
+
+// ── Ready ─────────────────────────────────────────────────────────────────────
+client.once('ready', async () => {
+  console.log(`\n✅ KoraBot RPG online as ${client.user.tag}`);
+  console.log(`   Loaded ${client.commands.size} commands\n`);
+  client.user.setActivity('🗺️ /fight để phiêu lưu!', { type: 0 });
+
+  // Chạy tất cả reschedule tasks async — KHÔNG await để không block event loop
+  // Bot sẵn sàng nhận interactions ngay, tasks chạy nền
+  setImmediate(async () => {
+    try {
+      const { rescheduleAllJobs }       = require('./util/exploreManager');
+      const { startAutoSpawn, rescheduleBossExpiry } = require('./util/bossManager');
+      const { rescheduleGuildBuffs }    = require('./util/guildManager');
+      const { rescheduleAllThreadTimers } = require('./events/chatHandler');
+
+      await rescheduleAllJobs(client);
+      await startAutoSpawn(client);
+      await rescheduleBossExpiry(client);
+      await rescheduleGuildBuffs();
+      await rescheduleAllThreadTimers(client);
+
+      console.log('[Ready] All background tasks rescheduled.');
+    } catch (err) {
+      console.error('[Ready] Background task error:', err.message);
+    }
+  });
+});
+
+client.login(process.env.DISCORD_TOKEN);

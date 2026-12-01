@@ -1,7 +1,7 @@
 services:
     kora:
         container_name: kora
-        image: node:18
+        image: node:22
         stdin_open: true
         tty: true
         cpu_count: 1
