@@ -1,6 +1,6 @@
 /**
  * CHATBOT UTIL
- * Provider + model được lưu trong Supabase bot_config — admin đổi qua /ai settings
+ * Provider + model được lưu trong Firestore bot_config — admin đổi qua /ai settings
  * Gemini:     gọi HTTP thuần (không SDK)
  * OpenRouter: OpenAI-compatible, fallback tự động khi primary lỗi
  *
@@ -11,7 +11,7 @@
  *   ai_fallback       = 'true' | 'false'  (có dùng fallback không)
  */
 
-const { supabase } = require('./supabase');
+const { db } = require('./db');
 
 const MAX_HISTORY = 20;
 const MAX_TOKENS  = 1024;
@@ -50,7 +50,7 @@ const CACHE_TTL  = 60_000; // 1 phút
 async function getAIConfig() {
   if (_configCache && Date.now() - _cacheTime < CACHE_TTL) return _configCache;
 
-  const { data: rows } = await supabase
+  const { data: rows } = await db
     .from('bot_config')
     .select('key, value')
     .in('key', ['ai_provider', 'ai_gemini_model', 'ai_or_model', 'ai_fallback']);
@@ -69,7 +69,7 @@ async function getAIConfig() {
 
 async function setAIConfig(updates) {
   const entries = Object.entries(updates).map(([key, value]) => ({ key, value }));
-  await supabase
+  await db
     .from('bot_config')
     .upsert(entries, { onConflict: 'key' });
   _configCache = null; // invalidate cache
@@ -80,7 +80,7 @@ function invalidateCache() { _configCache = null; }
 // ── History helpers ───────────────────────────────────────────────────────────
 
 async function getHistory(key) {
-  const { data } = await supabase
+  const { data } = await db
     .from('chat_history')
     .select('messages')
     .eq('conversation_key', key)
@@ -89,7 +89,7 @@ async function getHistory(key) {
 }
 
 async function saveHistory(key, messages) {
-  await supabase
+  await db
     .from('chat_history')
     .upsert(
       { conversation_key: key, messages: messages.slice(-MAX_HISTORY), updated_at: new Date().toISOString() },
@@ -98,7 +98,7 @@ async function saveHistory(key, messages) {
 }
 
 async function clearHistory(key) {
-  await supabase.from('chat_history').delete().eq('conversation_key', key);
+  await db.from('chat_history').delete().eq('conversation_key', key);
 }
 
 // ── Gemini HTTP ───────────────────────────────────────────────────────────────

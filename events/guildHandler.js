@@ -5,7 +5,7 @@
  */
 
 const { EmbedBuilder }                       = require('discord.js');
-const { supabase, updatePlayer, getPlayer }  = require('../util/supabase');
+const { db, updatePlayer, getPlayer }  = require('../util/db');
 const { safeDefer }                          = require('../util/safeDefer');
 const { getGuild, getGuildMembers, getGuildLevel } = require('../util/guildManager');
 
@@ -29,7 +29,7 @@ module.exports = {
     const ok = await safeDefer(interaction, { update: true }); if (!ok) return;
 
     // Kiểm tra invite còn hiệu lực không
-    const { data: invite } = await supabase
+    const { data: invite } = await db
       .from('guild_invites')
       .select('*')
       .eq('guild_id', guildId)
@@ -44,7 +44,7 @@ module.exports = {
     }
 
     if (new Date(invite.expires_at) < new Date()) {
-      await supabase.from('guild_invites').delete().eq('id', invite.id);
+      await db.from('guild_invites').delete().eq('id', invite.id);
       return interaction.editReply({
         embeds: [new EmbedBuilder().setColor(0x95a5a6).setDescription('❌ Lời mời đã hết hạn!')],
         components: [],
@@ -52,7 +52,7 @@ module.exports = {
     }
 
     // Xoá invite dù accept hay decline
-    await supabase.from('guild_invites').delete().eq('id', invite.id);
+    await db.from('guild_invites').delete().eq('id', invite.id);
 
     if (action === 'decline') {
       return interaction.editReply({
@@ -81,7 +81,7 @@ module.exports = {
     }
 
     // Kiểm tra đã có guild chưa
-    const { data: existingMember } = await supabase
+    const { data: existingMember } = await db
       .from('guild_members')
       .select('guild_id')
       .eq('user_id', tarId)
@@ -95,7 +95,7 @@ module.exports = {
     }
 
     // Thêm vào guild
-    await supabase.from('guild_members').insert({
+    await db.from('guild_members').insert({
       guild_id: guildId,
       user_id:  tarId,
       username: interaction.user.username,

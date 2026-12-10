@@ -1,5 +1,5 @@
 const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
-const { getPlayer, createPlayer, getInventory, addItem, updatePlayer, addExp } = require('../../util/supabase');
+const { getPlayer, createPlayer, getInventory, addItem, updatePlayer, addExp } = require('../../util/db');
 const { getRandomEnemy, getRandomTreasure, rollGold } = require('../../util/enemies');
 const { startCombat, isInCombat, getCombat, updateCombat } = require('../../util/combatManager');
 const { buildCombatEmbed, buildCombatButtons, buildResultEmbed } = require('../../util/combatEmbed');

@@ -1,7 +1,7 @@
 const { SlashCommandBuilder, PermissionFlagsBits, EmbedBuilder } = require('discord.js');
 const { getActiveBoss, spawnBoss, BOSS_POOL, scheduleBossExpiry } = require('../../util/bossManager');
 const { buildBossEmbed, buildBossButtons }     = require('../../util/bossEmbed');
-const { supabase }                             = require('../../util/supabase');
+const { db }                             = require('../../util/db');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -44,7 +44,7 @@ module.exports = {
       await interaction.deferReply({ ephemeral: true });
 
       const channel = interaction.options.getChannel('channel');
-      await supabase
+      await db
         .from('bot_config')
         .upsert({ key: 'boss_channel_id', value: channel.id }, { onConflict: 'key' });
 
@@ -69,7 +69,7 @@ module.exports = {
         });
       }
 
-      const { data: participants } = await supabase
+      const { data: participants } = await db
         .from('boss_participants')
         .select('*')
         .eq('boss_id', boss.id)
@@ -92,7 +92,7 @@ module.exports = {
       const specificBoss = bossName ? BOSS_POOL.find((b) => b.name === bossName) : null;
 
       // Lấy boss channel
-      const { data: channelCfg } = await supabase
+      const { data: channelCfg } = await db
         .from('bot_config')
         .select('value')
         .eq('key', 'boss_channel_id')
@@ -115,7 +115,7 @@ module.exports = {
           components: [buildBossButtons(boss.id)],
         });
 
-        await supabase
+        await db
           .from('boss_events')
           .update({ message_id: announceMsg.id })
           .eq('id', boss.id);

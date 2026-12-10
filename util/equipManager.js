@@ -4,12 +4,12 @@
  * Cộng/trừ stat trực tiếp vào players table
  */
 
-const { supabase, getPlayer, updatePlayer } = require('./supabase');
+const { db, getPlayer, updatePlayer } = require('./db');
 const { EQUIPMENT, SLOT_FIELD }             = require('./equipment');
 
 // ── Lấy equipment inventory của player ───────────────────────────────────────
 async function getEquipInventory(userId) {
-  const { data } = await supabase
+  const { data } = await db
     .from('equipment_inventory')
     .select('item_id, obtained_at')
     .eq('user_id', userId)
@@ -19,7 +19,7 @@ async function getEquipInventory(userId) {
 
 // ── Kiểm tra player đã có item này chưa ──────────────────────────────────────
 async function hasEquipItem(userId, itemId) {
-  const { data } = await supabase
+  const { data } = await db
     .from('equipment_inventory')
     .select('id')
     .eq('user_id', userId)
@@ -56,7 +56,7 @@ async function buyEquipment(userId, itemId) {
     stat_gold_spent: (player.stat_gold_spent ?? 0) + item.price,
   });
 
-  await supabase
+  await db
     .from('equipment_inventory')
     .insert({ user_id: userId, item_id: itemId });
 

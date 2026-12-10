@@ -1,14 +1,15 @@
-const { createClient } = require('@supabase/supabase-js');
+/**
+ * DB HELPERS — dữ liệu người chơi, túi đồ, EXP, bảng xếp hạng.
+ * Lưu trữ: Firebase Firestore (xem util/firestore.js).
+ * `db` có cú pháp query giống supabase-js nên toàn bộ command/event dùng chung.
+ */
 
-const supabase = createClient(
-  process.env.SUPABASE_URL,
-  process.env.SUPABASE_KEY
-);
+const { db, init } = require('./firestore');
 
 // ─── Player ───────────────────────────────────────────────────────────────────
 
 async function getPlayer(userId) {
-  const { data, error } = await supabase
+  const { data, error } = await db
     .from('players')
     .select('*')
     .eq('user_id', userId)
@@ -21,7 +22,7 @@ async function getPlayer(userId) {
 }
 
 async function createPlayer(userId, username) {
-  const { data, error } = await supabase
+  const { data, error } = await db
     .from('players')
     .insert({
       user_id: userId,
@@ -45,7 +46,7 @@ async function createPlayer(userId, username) {
 }
 
 async function updatePlayer(userId, updates) {
-  const { data, error } = await supabase
+  const { data, error } = await db
     .from('players')
     .update(updates)
     .eq('user_id', userId)
@@ -61,7 +62,7 @@ async function updatePlayer(userId, updates) {
 // ─── Inventory ────────────────────────────────────────────────────────────────
 
 async function getInventory(userId) {
-  const { data } = await supabase
+  const { data } = await db
     .from('inventory')
     .select('*')
     .eq('user_id', userId);
@@ -70,7 +71,7 @@ async function getInventory(userId) {
 
 async function addItem(userId, itemId, quantity = 1) {
   // Check xem đã có chưa
-  const { data: existing } = await supabase
+  const { data: existing } = await db
     .from('inventory')
     .select('*')
     .eq('user_id', userId)
@@ -78,20 +79,20 @@ async function addItem(userId, itemId, quantity = 1) {
     .single();
 
   if (existing) {
-    await supabase
+    await db
       .from('inventory')
       .update({ quantity: existing.quantity + quantity })
       .eq('user_id', userId)
       .eq('item_id', itemId);
   } else {
-    await supabase
+    await db
       .from('inventory')
       .insert({ user_id: userId, item_id: itemId, quantity });
   }
 }
 
 async function removeItem(userId, itemId, quantity = 1) {
-  const { data: existing } = await supabase
+  const { data: existing } = await db
     .from('inventory')
     .select('*')
     .eq('user_id', userId)
@@ -101,13 +102,13 @@ async function removeItem(userId, itemId, quantity = 1) {
   if (!existing || existing.quantity < quantity) return false;
 
   if (existing.quantity === quantity) {
-    await supabase
+    await db
       .from('inventory')
       .delete()
       .eq('user_id', userId)
       .eq('item_id', itemId);
   } else {
-    await supabase
+    await db
       .from('inventory')
       .update({ quantity: existing.quantity - quantity })
       .eq('user_id', userId)
@@ -145,9 +146,46 @@ async function addExp(userId, expGain) {
   return { player: updated, levelUpMessages: messages };
 }
 
+// ─── Leaderboard ──────────────────────────────────────────────────────────────
+// Firestore tính tiền theo số document đọc, nên đọc toàn bộ players mỗi lần bấm
+// "trang sau" là phí. Cache 60 giây: mọi lần /top + phân trang trong 1 phút chỉ tốn 1 lượt đọc.
+
+const LB_TTL = 60_000;
+let lbCache = { at: 0, rows: null };
+
+async function loadLeaderboardRows() {
+  if (lbCache.rows && Date.now() - lbCache.at < LB_TTL) return lbCache.rows;
+  const { data } = await db
+    .from('players')
+    .select('user_id, username, level, exp, gold, exp_needed');
+  lbCache = { at: Date.now(), rows: data ?? [] };
+  return lbCache.rows;
+}
+
+function resetLeaderboardCache() { lbCache = { at: 0, rows: null }; }
+
+/**
+ * @param {'level'|'gold'} sort
+ * @returns {{ rows: object[], total: number, selfRank: {rank:number}|null }}
+ */
+async function getLeaderboard(sort, page, pageSize, userId) {
+  const rows = [...(await loadLeaderboardRows())];
+  rows.sort(sort === 'gold'
+    ? (a, b) => (b.gold - a.gold) || (b.level - a.level) || (b.exp - a.exp)
+    : (a, b) => (b.level - a.level) || (b.exp - a.exp) || (b.gold - a.gold));
+
+  const idx = rows.findIndex((r) => r.user_id === userId);
+  return {
+    rows: rows.slice(page * pageSize, page * pageSize + pageSize),
+    total: rows.length,
+    selfRank: idx >= 0 ? { rank: idx + 1 } : null,
+  };
+}
+
 module.exports = {
-  supabase,
+  db, init,
   getPlayer, createPlayer, updatePlayer,
   getInventory, addItem, removeItem,
   addExp,
+  getLeaderboard, resetLeaderboardCache,
 };

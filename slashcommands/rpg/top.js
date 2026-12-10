@@ -1,5 +1,5 @@
 const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
-const { supabase } = require('../../util/supabase');
+const { getLeaderboard } = require('../../util/db');
 
 const PAGE_SIZE = 10;
 
@@ -32,30 +32,17 @@ module.exports = {
 // ─── Build + send leaderboard ─────────────────────────────────────────────────
 
 async function sendLeaderboard(interaction, sort, page) {
-  const sortCol  = sort === 'gold' ? 'gold' : 'level';
-  const sortCol2 = sort === 'gold' ? 'level' : 'gold'; // secondary sort
+  const userId = interaction.user.id;
+  const from   = page * PAGE_SIZE;
 
-  const from = page * PAGE_SIZE;
-  const to   = from + PAGE_SIZE - 1;
+  const { rows: players, total: count, selfRank } =
+    await getLeaderboard(sort, page, PAGE_SIZE, userId);
 
-  const { data: players, error, count } = await supabase
-    .from('players')
-    .select('user_id, username, level, exp, gold, exp_needed', { count: 'exact' })
-    .order(sortCol,  { ascending: false })
-    .order(sortCol2, { ascending: false })
-    .range(from, to);
-
-  if (error || !players?.length) {
+  if (!players.length) {
     return interaction.editReply({ content: '❌ Không có dữ liệu leaderboard!' });
   }
 
-  const totalPages = Math.ceil((count ?? PAGE_SIZE) / PAGE_SIZE);
-  const userId     = interaction.user.id;
-
-  // Tìm rank của người gọi lệnh
-  const { data: selfRank } = await supabase
-    .rpc('get_player_rank', { p_user_id: userId, p_sort: sortCol })
-    .single();
+  const totalPages = Math.max(1, Math.ceil(count / PAGE_SIZE));
 
   // Build rows
   const rows = players.map((p, i) => {

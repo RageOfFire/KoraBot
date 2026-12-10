@@ -10,7 +10,7 @@
  */
 
 const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
-const { supabase, getPlayer, updatePlayer, addExp, addItem }         = require('../util/supabase');
+const { db, getPlayer, updatePlayer, addExp, addItem }         = require('../util/db');
 const { safeDefer }                                                   = require('../util/safeDefer');
 const { getDungeon, scaleEnemy, calcDamage }                          = require('../util/dungeonData');
 const { ITEMS }                                                       = require('../util/items');
@@ -37,11 +37,11 @@ module.exports = {
       if (!player) return interaction.editReply({ content: '❌ Bạn chưa có nhân vật!' });
       if (player.hp <= 0) return interaction.editReply({ content: '💀 HP = 0! Hãy `/heal` trước.' });
 
-      const { data: existing } = await supabase
+      const { data: existing } = await db
         .from('dungeon_members').select('id').eq('user_id', userId).maybeSingle();
       if (existing) return interaction.editReply({ content: '❌ Bạn đang trong party rồi!' });
 
-      const { data: members } = await supabase
+      const { data: members } = await db
         .from('dungeon_members').select('user_id').eq('session_id', sessionId);
       if ((members?.length ?? 0) >= 4) return interaction.editReply({ content: '❌ Party đầy rồi!' });
 
@@ -49,7 +49,7 @@ module.exports = {
       const atkBonus = getStatBonus(player, 'attack', EQUIPMENT);
       const defBonus = getStatBonus(player, 'defense', EQUIPMENT);
 
-      await supabase.from('dungeon_members').insert({
+      await db.from('dungeon_members').insert({
         session_id: sessionId, user_id: userId, username: interaction.user.username,
         hp: player.hp, max_hp: player.max_hp,
         attack: player.attack + atkBonus, defense: player.defense + defBonus,
@@ -65,7 +65,7 @@ module.exports = {
       const ok = await safeDefer(interaction, { ephemeral: true });
       if (!ok) return;
 
-      await supabase.from('dungeon_members').delete().eq('session_id', sessionId).eq('user_id', userId);
+      await db.from('dungeon_members').delete().eq('session_id', sessionId).eq('user_id', userId);
       await interaction.editReply({ content: '✅ Đã rời party!' });
       await refreshLobby(interaction.client, sessionId);
       return;
@@ -76,14 +76,14 @@ module.exports = {
       const ok = await safeDefer(interaction, { ephemeral: true });
       if (!ok) return;
 
-      const { data: session } = await supabase
+      const { data: session } = await db
         .from('dungeon_sessions').select('*').eq('id', sessionId).maybeSingle();
 
       if (!session) return interaction.editReply({ content: '❌ Session không tồn tại!' });
       if (session.leader_id !== userId) return interaction.editReply({ content: '❌ Chỉ Leader mới có thể start!' });
       if (session.status !== 'waiting') return interaction.editReply({ content: '❌ Dungeon đã bắt đầu rồi!' });
 
-      const { data: members } = await supabase
+      const { data: members } = await db
         .from('dungeon_members').select('*').eq('session_id', sessionId);
 
       if ((members?.length ?? 0) < 2) {
@@ -93,7 +93,7 @@ module.exports = {
       await interaction.editReply({ content: '⚔️ Dungeon bắt đầu!' });
 
       // Update status + vào phòng 1
-      await supabase.from('dungeon_sessions')
+      await db.from('dungeon_sessions')
         .update({ status: 'active', room: 1 })
         .eq('id', sessionId);
 
@@ -106,7 +106,7 @@ module.exports = {
       const ok = await safeDefer(interaction, { ephemeral: true });
       if (!ok) return;
 
-      const { data: member } = await supabase
+      const { data: member } = await db
         .from('dungeon_members').select('*').eq('session_id', sessionId).eq('user_id', userId).maybeSingle();
       if (!member) return interaction.editReply({ content: '❌ Bạn không trong dungeon này!' });
       if (member.hp <= 0) return interaction.editReply({ content: '💀 Bạn đã bất tỉnh — chờ đồng đội!' });
@@ -117,7 +117,7 @@ module.exports = {
       if (customId.startsWith('dungeon_item_')) action = 'item';
 
       // Ghi action
-      await supabase.from('dungeon_members')
+      await db.from('dungeon_members')
         .update({ action })
         .eq('session_id', sessionId).eq('user_id', userId);
 
@@ -125,7 +125,7 @@ module.exports = {
       await interaction.editReply({ content: `${actionLabel} — Chờ đồng đội chọn xong!` });
 
       // Check nếu tất cả đã chọn → resolve lượt
-      const { data: allMembers } = await supabase
+      const { data: allMembers } = await db
         .from('dungeon_members').select('*').eq('session_id', sessionId);
 
       const alive    = allMembers.filter((m) => m.hp > 0);
@@ -141,9 +141,9 @@ module.exports = {
 // ── Start room ────────────────────────────────────────────────────────────────
 
 async function startRoom(client, sessionId, roomNum) {
-  const { data: session } = await supabase
+  const { data: session } = await db
     .from('dungeon_sessions').select('*').eq('id', sessionId).maybeSingle();
-  const { data: members } = await supabase
+  const { data: members } = await db
     .from('dungeon_members').select('*').eq('session_id', sessionId);
 
   if (!session || !members?.length) return;
@@ -161,12 +161,12 @@ async function startRoom(client, sessionId, roomNum) {
     round: 1,
   };
 
-  await supabase.from('dungeon_sessions')
+  await db.from('dungeon_sessions')
     .update({ state: newState, room: roomNum })
     .eq('id', sessionId);
 
   // Reset actions
-  await supabase.from('dungeon_members')
+  await db.from('dungeon_members')
     .update({ action: null }).eq('session_id', sessionId);
 
   const embed = buildRoomEmbed(dungeon, roomNum, roomData, enemy, members, [], false);
@@ -184,7 +184,7 @@ async function startRoom(client, sessionId, roomNum) {
 // ── Resolve round ─────────────────────────────────────────────────────────────
 
 async function resolveRound(client, sessionId, members) {
-  const { data: session } = await supabase
+  const { data: session } = await db
     .from('dungeon_sessions').select('*').eq('id', sessionId).maybeSingle();
   if (!session || session.status !== 'active') return;
 
@@ -209,12 +209,12 @@ async function resolveRound(client, sessionId, members) {
       logs.push(`🛡️ **${m.username}** vào thế phòng thủ!`);
     } else if (m.action === 'item') {
       // Dùng potion từ inventory cá nhân
-      const { removeItem } = require('../util/supabase');
+      const { removeItem } = require('../util/db');
       const removed = await removeItem(m.user_id, 'potion', 1);
       if (removed) {
         const healAmt = Math.min(40, m.max_hp - m.hp);
         updatedMembers[i] = { ...m, hp: m.hp + healAmt };
-        await supabase.from('dungeon_members')
+        await db.from('dungeon_members')
           .update({ hp: updatedMembers[i].hp }).eq('session_id', sessionId).eq('user_id', m.user_id);
         logs.push(`🧪 **${m.username}** dùng Potion, hồi **${healAmt} HP**!`);
       } else {
@@ -234,7 +234,7 @@ async function resolveRound(client, sessionId, members) {
       if (isDefending) dmg = Math.max(1, Math.floor(dmg * 0.5));
 
       updatedMembers[idx] = { ...target, hp: Math.max(0, target.hp - dmg) };
-      await supabase.from('dungeon_members')
+      await db.from('dungeon_members')
         .update({ hp: updatedMembers[idx].hp })
         .eq('session_id', sessionId).eq('user_id', target.user_id);
 
@@ -244,7 +244,7 @@ async function resolveRound(client, sessionId, members) {
   }
 
   // ── Reset actions ─────────────────────────────────────────────────────────
-  await supabase.from('dungeon_members')
+  await db.from('dungeon_members')
     .update({ action: null }).eq('session_id', sessionId);
 
   const aliveAfter = updatedMembers.filter((m) => m.hp > 0);
@@ -252,15 +252,15 @@ async function resolveRound(client, sessionId, members) {
   const enemyDead  = enemy.hp <= 0;
 
   // ── Cập nhật enemy state ──────────────────────────────────────────────────
-  await supabase.from('dungeon_sessions')
+  await db.from('dungeon_sessions')
     .update({ state: { ...session.state, enemy, round: (session.state.round ?? 1) + 1 } })
     .eq('id', sessionId);
 
   // ── Kết quả ───────────────────────────────────────────────────────────────
   if (allDead) {
     // Cả party chết
-    await supabase.from('dungeon_sessions').update({ status: 'done' }).eq('id', sessionId);
-    await supabase.from('dungeon_members').delete().eq('session_id', sessionId);
+    await db.from('dungeon_sessions').update({ status: 'done' }).eq('id', sessionId);
+    await db.from('dungeon_members').delete().eq('session_id', sessionId);
 
     const failEmbed = new EmbedBuilder()
       .setTitle('💀 Party đã ngã xuống...')
@@ -316,7 +316,7 @@ async function resolveRound(client, sessionId, members) {
 // ── Dungeon Clear ─────────────────────────────────────────────────────────────
 
 async function dungeonClear(client, session, dungeon, members, logs) {
-  await supabase.from('dungeon_sessions').update({ status: 'done' }).eq('id', session.id);
+  await db.from('dungeon_sessions').update({ status: 'done' }).eq('id', session.id);
 
   const boss       = dungeon.boss;
   const goldMin    = boss.goldReward[0];
@@ -343,7 +343,7 @@ async function dungeonClear(client, session, dungeon, members, logs) {
   }
 
   // Cleanup members
-  await supabase.from('dungeon_members').delete().eq('session_id', session.id);
+  await db.from('dungeon_members').delete().eq('session_id', session.id);
 
   const clearEmbed = new EmbedBuilder()
     .setTitle(`🏆 Dungeon Clear! — ${dungeon.name}`)
@@ -417,7 +417,7 @@ function buildHpBar(current, max, size = 8) {
 }
 
 async function refreshLobby(client, sessionId) {
-  const { data: session } = await supabase
+  const { data: session } = await db
     .from('dungeon_sessions').select('*').eq('id', sessionId).maybeSingle();
   if (!session) return;
 

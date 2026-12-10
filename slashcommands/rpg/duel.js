@@ -2,8 +2,8 @@ const {
   SlashCommandBuilder, EmbedBuilder,
   ActionRowBuilder, ButtonBuilder, ButtonStyle,
 } = require('discord.js');
-const { getPlayer, createPlayer } = require('../../util/supabase');
-const { supabase }                = require('../../util/supabase');
+const { getPlayer, createPlayer } = require('../../util/db');
+const { db }                = require('../../util/db');
 
 // Timeout chấp nhận duel: 60 giây
 const ACCEPT_TIMEOUT_MS = 60_000;
@@ -31,7 +31,7 @@ module.exports = {
     }
 
     // Kiểm tra đang trong duel chưa
-    const { data: existingDuel } = await supabase
+    const { data: existingDuel } = await db
       .from('duel_sessions')
       .select('id')
       .or(`challenger_id.eq.${challenger.id},target_id.eq.${challenger.id}`)
@@ -99,7 +99,7 @@ module.exports = {
     // Auto-expire sau 60s
     setTimeout(async () => {
       // Kiểm tra duel có bị accept chưa
-      const { data: session } = await supabase
+      const { data: session } = await db
         .from('duel_sessions')
         .select('status')
         .eq('challenger_id', challenger.id)
@@ -115,7 +115,7 @@ module.exports = {
         await interaction.editReply({ embeds: [expiredEmbed], components: [] }).catch(() => {});
 
         // Cleanup
-        await supabase
+        await db
           .from('duel_sessions')
           .delete()
           .eq('challenger_id', challenger.id)
@@ -124,7 +124,7 @@ module.exports = {
     }, ACCEPT_TIMEOUT_MS);
 
     // Lưu pending session
-    await supabase.from('duel_sessions').insert({
+    await db.from('duel_sessions').insert({
       challenger_id: challenger.id,
       target_id:     target.id,
       channel_id:    interaction.channelId,

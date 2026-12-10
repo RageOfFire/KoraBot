@@ -1,0 +1,9 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Bot dùng Admin SDK (bỏ qua rules). Khoá mọi truy cập từ client/web/app:
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,5 +1,5 @@
 const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
-const { getPlayer }        = require('../../util/supabase');
+const { getPlayer }        = require('../../util/db');
 const { getPlayerGuild }   = require('../../util/guildManager');
 
 module.exports = {

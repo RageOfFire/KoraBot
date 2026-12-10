@@ -5,8 +5,8 @@
  */
 
 const { EmbedBuilder } = require('discord.js');
-const { getPlayer }    = require('../util/supabase');
-const { supabase }     = require('../util/supabase');
+const { getPlayer }    = require('../util/db');
+const { db }     = require('../util/db');
 const { safeDefer }    = require('../util/safeDefer');
 const {
   getActiveBoss, attackBoss, resolveBossDeath,
@@ -32,7 +32,7 @@ module.exports = {
     if (action === 'info') {
       const ok = await safeDefer(interaction, { ephemeral: true }); if (!ok) return;
 
-      const { data: myDmg } = await supabase
+      const { data: myDmg } = await db
         .from('boss_participants')
         .select('damage')
         .eq('boss_id', bossId)
@@ -44,7 +44,7 @@ module.exports = {
         return interaction.editReply({ content: '❌ Boss này không còn active!' });
       }
 
-      const { data: all } = await supabase
+      const { data: all } = await db
         .from('boss_participants')
         .select('*')
         .eq('boss_id', bossId)
@@ -101,7 +101,7 @@ module.exports = {
       // Lấy guild buff nếu có
       let atkBonus = 0;
       if (player.guild_id) {
-        const { data: guild } = await supabase
+        const { data: guild } = await db
           .from('guilds')
           .select('buff_atk')
           .eq('id', player.guild_id)
@@ -118,7 +118,7 @@ module.exports = {
 
       // HP người chơi bị boss đánh — có thể về 0
       const newHp = Math.max(0, player.hp - result.bossDamage);
-      await supabase
+      await db
         .from('players')
         .update({ hp: newHp })
         .eq('user_id', userId);
@@ -127,7 +127,7 @@ module.exports = {
 
       // ── Boss chết ──────────────────────────────────────────────────────
       if (result.isDead) {
-        const boss = await supabase
+        const boss = await db
           .from('boss_events')
           .select('*')
           .eq('id', bossId)
@@ -155,7 +155,7 @@ module.exports = {
       }
 
       // ── Boss còn sống — cập nhật embed ────────────────────────────────
-      const { data: participants } = await supabase
+      const { data: participants } = await db
         .from('boss_participants')
         .select('*')
         .eq('boss_id', bossId)

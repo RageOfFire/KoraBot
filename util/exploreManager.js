@@ -1,11 +1,11 @@
 /**
  * EXPLORE MANAGER
  * Quản lý các job khám phá offline (2 tiếng).
- * Jobs được lưu vào Supabase → restart-safe.
+ * Jobs được lưu vào Firestore → restart-safe.
  * Khi bot khởi động, reschedule tất cả job chưa xong.
  */
 
-const { supabase, getPlayer, updatePlayer, addItem, addExp } = require('./supabase');
+const { db, getPlayer, updatePlayer, addItem, addExp } = require('./db');
 const { getRandomEnemy, getRandomTreasure, rollGold }        = require('./enemies');
 const { ITEMS }                                               = require('./items');
 
@@ -17,9 +17,12 @@ async function startExplore(userId, channelId) {
   const finishAt = new Date(Date.now() + EXPLORE_DURATION_MS);
 
   // Upsert — nếu đã có job thì xem có xong chưa
-  const { data, error } = await supabase
+  const { data, error } = await db
     .from('explore_jobs')
-    .insert({ user_id: userId, channel_id: channelId, finish_at: finishAt.toISOString() })
+    .upsert(
+      { user_id: userId, channel_id: channelId, finish_at: finishAt.toISOString(), collected: false, result: null },
+      { onConflict: 'user_id' }
+    )
     .select()
     .single();
 
@@ -31,7 +34,7 @@ async function startExplore(userId, channelId) {
 }
 
 async function getJob(userId) {
-  const { data } = await supabase
+  const { data } = await db
     .from('explore_jobs')
     .select('*')
     .eq('user_id', userId)
@@ -41,7 +44,7 @@ async function getJob(userId) {
 }
 
 async function markCollected(jobId) {
-  await supabase
+  await db
     .from('explore_jobs')
     .update({ collected: true })
     .eq('id', jobId);
@@ -140,7 +143,7 @@ async function resolveExplore(userId) {
 // ─── Scheduler: reschedule khi bot khởi động ─────────────────────────────────
 
 async function rescheduleAllJobs(client) {
-  const { data: jobs } = await supabase
+  const { data: jobs } = await db
     .from('explore_jobs')
     .select('*')
     .eq('collected', false);
@@ -159,7 +162,7 @@ function scheduleJob(client, job, delayMs) {
   setTimeout(async () => {
     try {
       // Kiểm tra còn valid không (có thể đã collected)
-      const { data: current } = await supabase
+      const { data: current } = await db
         .from('explore_jobs')
         .select('*')
         .eq('id', job.id)
@@ -171,7 +174,7 @@ function scheduleJob(client, job, delayMs) {
       if (!result) return;
 
       // Lưu result vào DB để cancel trường hợp DM fail
-      await supabase
+      await db
         .from('explore_jobs')
         .update({ result, collected: true })
         .eq('id', job.id);

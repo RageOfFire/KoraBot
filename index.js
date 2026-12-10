@@ -1,5 +1,15 @@
 require('dotenv').config();
 
+// Khởi tạo Firebase sớm để báo lỗi cấu hình rõ ràng thay vì lỗi khó hiểu về sau
+try {
+  const firestore = require('./util/firestore');
+  firestore.init();
+  console.log(`[DB] Firebase đã khởi tạo (project: ${firestore.projectId() ?? 'ADC'})`);
+} catch (err) {
+  console.error('[DB] ❌ Không khởi tạo được Firebase:', err.message);
+  process.exit(1);
+}
+
 const { Client, GatewayIntentBits, Collection } = require('discord.js');
 const fs   = require('fs');
 const path = require('path');
@@ -95,6 +105,16 @@ client.once('ready', async () => {
   // Bot sẵn sàng nhận interactions ngay, tasks chạy nền
   setImmediate(async () => {
     try {
+      const health = await require('./util/firestore').ping();
+      if (health.ok) console.log('[DB] ✅ Firestore sẵn sàng');
+      else console.error(`[DB] ❌ Không kết nối được Firestore: ${health.error}\n     → Đã tạo Firestore Database (Native mode) trong Firebase Console chưa?`);
+
+      // Cầu nối Minecraft: DM người chơi khi đơn Crystal xong/hoàn tiền + mở API cho plugin
+      const exchange = require('./util/exchange');
+      exchange.setNotifier(async (userId, text) => { const u = await client.users.fetch(userId); await u.send(text); });
+      exchange.startSweeper();
+      require('./util/mcBridge').start();
+
       const { rescheduleAllJobs }       = require('./util/exploreManager');
       const { startAutoSpawn, rescheduleBossExpiry } = require('./util/bossManager');
       const { rescheduleGuildBuffs }    = require('./util/guildManager');

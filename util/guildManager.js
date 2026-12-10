@@ -3,7 +3,7 @@
  * Helper functions cho hệ thống guild
  */
 
-const { supabase } = require('./supabase');
+const { db } = require('./db');
 
 // Guild level thresholds và buffs tương ứng
 const GUILD_LEVELS = [
@@ -27,7 +27,7 @@ function getNextLevel(currentLevel) {
 }
 
 async function getGuild(guildId) {
-  const { data } = await supabase
+  const { data } = await db
     .from('guilds')
     .select('*')
     .eq('id', guildId)
@@ -36,7 +36,7 @@ async function getGuild(guildId) {
 }
 
 async function getGuildByName(name) {
-  const { data } = await supabase
+  const { data } = await db
     .from('guilds')
     .select('*')
     .ilike('name', name)
@@ -45,7 +45,7 @@ async function getGuildByName(name) {
 }
 
 async function getGuildMembers(guildId) {
-  const { data } = await supabase
+  const { data } = await db
     .from('guild_members')
     .select('*')
     .eq('guild_id', guildId)
@@ -55,7 +55,7 @@ async function getGuildMembers(guildId) {
 }
 
 async function getPlayerGuild(userId) {
-  const { data: member } = await supabase
+  const { data: member } = await db
     .from('guild_members')
     .select('guild_id')
     .eq('user_id', userId)
@@ -73,7 +73,7 @@ async function addGuildExp(guildId, expGain) {
 
   if (levelInfo.level !== guild.level) {
     // Level up guild!
-    await supabase
+    await db
       .from('guilds')
       .update({
         exp:      newExp,
@@ -86,7 +86,7 @@ async function addGuildExp(guildId, expGain) {
     return { levelUp: true, newLevel: levelInfo.level, levelInfo };
   }
 
-  await supabase
+  await db
     .from('guilds')
     .update({ exp: newExp })
     .eq('id', guildId);
@@ -105,7 +105,7 @@ function scheduleGuildBuffReset(guildId, lvlInfo, delayMs) {
     const expiresAt = new Date(guild.buff_expires_at).getTime();
     if (Date.now() < expiresAt - 5000) return; // còn hơn 5s → chưa hết hạn
 
-    await supabase.from('guilds').update({
+    await db.from('guilds').update({
       buff_atk:      lvlInfo.buffAtk,
       buff_def:      lvlInfo.buffDef,
       buff_exp:      lvlInfo.buffExp,
@@ -117,7 +117,7 @@ function scheduleGuildBuffReset(guildId, lvlInfo, delayMs) {
 
 // Gọi khi bot khởi động — reschedule tất cả guild buff chưa hết hạn
 async function rescheduleGuildBuffs() {
-  const { data: guilds } = await supabase
+  const { data: guilds } = await db
     .from('guilds')
     .select('*')
     .not('buff_expires_at', 'is', null);
@@ -132,7 +132,7 @@ async function rescheduleGuildBuffs() {
 
     if (delay === 0) {
       // Đã hết hạn lúc bot offline → reset ngay
-      await supabase.from('guilds').update({
+      await db.from('guilds').update({
         buff_atk:      lvlInfo.buffAtk,
         buff_def:      lvlInfo.buffDef,
         buff_exp:      lvlInfo.buffExp,

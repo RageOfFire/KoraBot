@@ -1,5 +1,5 @@
 const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
-const { getPlayer, updatePlayer } = require('../../util/supabase');
+const { getPlayer, updatePlayer } = require('../../util/db');
 
 const HEAL_COST_PER_HP = 2; // 2 gold / 1 HP hồi
 

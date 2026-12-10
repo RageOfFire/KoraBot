@@ -2,7 +2,7 @@ const {
   SlashCommandBuilder, EmbedBuilder,
   ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType,
 } = require('discord.js');
-const { getPlayer, getInventory, removeItem, updatePlayer } = require('../../util/supabase');
+const { getPlayer, getInventory, removeItem, updatePlayer } = require('../../util/db');
 const { ITEMS }    = require('../../util/items');
 const { isInCombat } = require('../../util/combatManager');
 

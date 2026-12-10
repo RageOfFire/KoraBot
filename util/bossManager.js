@@ -3,10 +3,10 @@
  * - Spawn boss (manual hoặc auto mỗi 6 tiếng)
  * - Xử lý damage từ nhiều người chơi
  * - Resolve khi boss chết → reward theo damage
- * - Restart-safe: boss state lưu trong Supabase
+ * - Restart-safe: boss state lưu trong Firestore
  */
 
-const { supabase, getPlayer, updatePlayer, addItem, addExp } = require('./supabase');
+const { db, getPlayer, updatePlayer, addItem, addExp } = require('./db');
 const { ITEMS } = require('./items');
 
 // ── Boss definitions ──────────────────────────────────────────────────────────
@@ -74,7 +74,7 @@ const BOSS_POOL = [
 
 // ── Lấy boss đang active ──────────────────────────────────────────────────────
 async function getActiveBoss() {
-  const { data } = await supabase
+  const { data } = await db
     .from('boss_events')
     .select('*')
     .eq('status', 'active')
@@ -96,7 +96,7 @@ async function spawnBoss(channelId, specificBoss = null) {
   // Boss tự hết sau 6 tiếng nếu không ai giết
   const expiresAt = new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString();
 
-  const { data, error } = await supabase
+  const { data, error } = await db
     .from('boss_events')
     .insert({
       name:        template.name,
@@ -130,7 +130,7 @@ async function attackBoss(bossId, userId, playerAttack, playerDefense) {
   const damage = Math.max(1, Math.floor(base * factor));
 
   // Boss counter-attack
-  const { data: boss } = await supabase
+  const { data: boss } = await db
     .from('boss_events')
     .select('*')
     .eq('id', bossId)
@@ -144,13 +144,13 @@ async function attackBoss(bossId, userId, playerAttack, playerDefense) {
 
   // Trừ HP boss
   const newBossHp = Math.max(0, boss.hp - damage);
-  await supabase
+  await db
     .from('boss_events')
     .update({ hp: newBossHp })
     .eq('id', bossId);
 
   // Cộng damage vào participant
-  const { data: existing } = await supabase
+  const { data: existing } = await db
     .from('boss_participants')
     .select('*')
     .eq('boss_id', bossId)
@@ -158,17 +158,17 @@ async function attackBoss(bossId, userId, playerAttack, playerDefense) {
     .maybeSingle();
 
   if (existing) {
-    await supabase
+    await db
       .from('boss_participants')
       .update({ damage: existing.damage + damage })
       .eq('id', existing.id);
   } else {
-    const { data: player } = await supabase
+    const { data: player } = await db
       .from('players')
       .select('username')
       .eq('user_id', userId)
       .maybeSingle();
-    await supabase
+    await db
       .from('boss_participants')
       .insert({ boss_id: bossId, user_id: userId, username: player?.username ?? 'Unknown', damage });
   }
@@ -187,13 +187,13 @@ async function attackBoss(bossId, userId, playerAttack, playerDefense) {
 // ── Resolve boss chết — tính reward cho tất cả ───────────────────────────────
 async function resolveBossDeath(boss) {
   // Mark dead
-  await supabase
+  await db
     .from('boss_events')
     .update({ status: 'dead' })
     .eq('id', boss.id);
 
   // Lấy tất cả participants
-  const { data: participants } = await supabase
+  const { data: participants } = await db
     .from('boss_participants')
     .select('*')
     .eq('boss_id', boss.id)
@@ -259,13 +259,13 @@ async function resolveBossDeath(boss) {
 
 // ── Auto-spawn scheduler ──────────────────────────────────────────────────────
 async function startAutoSpawn(client) {
-  const { data: cfg } = await supabase
+  const { data: cfg } = await db
     .from('bot_config')
     .select('value')
     .eq('key', 'boss_auto_interval_hours')
     .maybeSingle();
 
-  const { data: channelCfg } = await supabase
+  const { data: channelCfg } = await db
     .from('bot_config')
     .select('value')
     .eq('key', 'boss_channel_id')
@@ -295,7 +295,7 @@ async function startAutoSpawn(client) {
         embeds:  [buildBossEmbed(boss, [])],
         components: [buildBossButtons(boss.id)],
       });
-      await supabase
+      await db
         .from('boss_events')
         .update({ message_id: msg.id })
         .eq('id', boss.id);
@@ -315,7 +315,7 @@ async function startAutoSpawn(client) {
 function scheduleBossExpiry(client, boss, delayMs) {
   setTimeout(async () => {
     // Kiểm tra boss còn active không
-    const { data: current } = await supabase
+    const { data: current } = await db
       .from('boss_events')
       .select('status')
       .eq('id', boss.id)
@@ -324,7 +324,7 @@ function scheduleBossExpiry(client, boss, delayMs) {
     if (!current || current.status !== 'active') return;
 
     // Mark expired
-    await supabase.from('boss_events').update({ status: 'dead' }).eq('id', boss.id);
+    await db.from('boss_events').update({ status: 'dead' }).eq('id', boss.id);
 
     try {
       const ch  = await client.channels.fetch(boss.channel_id);
@@ -349,7 +349,7 @@ function scheduleBossExpiry(client, boss, delayMs) {
 
 // Reschedule boss expiry khi bot restart
 async function rescheduleBossExpiry(client) {
-  const { data: bosses } = await supabase
+  const { data: bosses } = await db
     .from('boss_events')
     .select('*')
     .eq('status', 'active')
@@ -361,7 +361,7 @@ async function rescheduleBossExpiry(client) {
     const delay = Math.max(0, new Date(boss.expires_at).getTime() - Date.now());
     if (delay === 0) {
       // Đã hết hạn lúc bot offline
-      await supabase.from('boss_events').update({ status: 'dead' }).eq('id', boss.id);
+      await db.from('boss_events').update({ status: 'dead' }).eq('id', boss.id);
       console.log(`[Boss] Expired boss ${boss.id} cleaned up`);
     } else {
       scheduleBossExpiry(client, boss, delay);

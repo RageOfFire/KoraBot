@@ -2,7 +2,7 @@ const {
   SlashCommandBuilder, EmbedBuilder,
   ActionRowBuilder, ButtonBuilder, ButtonStyle,
 } = require('discord.js');
-const { getPlayer, updatePlayer } = require('../../util/supabase');
+const { getPlayer, updatePlayer } = require('../../util/db');
 const { generateQuestion, TOPICS } = require('../../util/triviaGen');
 
 const TRIVIA_COOLDOWN  = 60_000;   // 60s cooldown người tạo câu hỏi

@@ -2,11 +2,13 @@ const {
   SlashCommandBuilder, EmbedBuilder,
   ActionRowBuilder, ButtonBuilder, ButtonStyle,
   StringSelectMenuBuilder, ComponentType,
+  ModalBuilder, TextInputBuilder, TextInputStyle,
 } = require('discord.js');
-const { getPlayer, updatePlayer, addItem } = require('../../util/supabase');
+const { getPlayer, updatePlayer, addItem } = require('../../util/db');
 const { ITEMS }                            = require('../../util/items');
 const { EQUIPMENT, BY_TYPE, TYPE_LABEL, TIER_LABEL } = require('../../util/equipment');
 const { buyEquipment, hasEquipItem, getEquipInventory } = require('../../util/equipManager');
+const X = require('../../util/exchange');
 
 const SHOP_ITEMS = ['potion', 'attack_brew', 'smoke_bomb'];
 
@@ -30,24 +32,13 @@ module.exports = {
 // ── Render tab ────────────────────────────────────────────────────────────────
 
 async function showShopTab(interaction, player, tab, equipType = 'weapon') {
-  const tabButtons = new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId('shop_tab_consumable')
-      .setLabel('🧪 Vật phẩm')
-      .setStyle(tab === 'consumable' ? ButtonStyle.Primary : ButtonStyle.Secondary),
-    new ButtonBuilder()
-      .setCustomId('shop_tab_weapon')
-      .setLabel('⚔️ Vũ khí')
-      .setStyle(tab === 'weapon' ? ButtonStyle.Primary : ButtonStyle.Secondary),
-    new ButtonBuilder()
-      .setCustomId('shop_tab_armor')
-      .setLabel('🛡️ Áo giáp')
-      .setStyle(tab === 'armor' ? ButtonStyle.Primary : ButtonStyle.Secondary),
-    new ButtonBuilder()
-      .setCustomId('shop_tab_accessory')
-      .setLabel('📿 Phụ kiện')
-      .setStyle(tab === 'accessory' ? ButtonStyle.Primary : ButtonStyle.Secondary),
-  );
+  const tabButtons = buildTabRow(tab);
+
+  if (tab === 'crystal') {
+    const statuses = await X.getShopStatus(player.user_id);
+    const view = buildCrystalView(player, statuses);
+    return interaction.editReply({ embeds: [view.embed], components: [tabButtons, view.row] });
+  }
 
   if (tab === 'consumable') {
     const embed = buildConsumableEmbed(player);
@@ -62,6 +53,80 @@ async function showShopTab(interaction, player, tab, equipType = 'weapon') {
   const buyRow  = await buildEquipBuyRow(player, type, items);
 
   return interaction.editReply({ embeds: [embed], components: [tabButtons, buyRow] });
+}
+
+// ── Hàng nút chọn tab (Discord cho tối đa 5 nút / hàng) ───────────────────────
+
+function buildTabRow(tab) {
+  const tabs = [
+    ['consumable', '🧪 Vật phẩm'],
+    ['weapon',     '⚔️ Vũ khí'],
+    ['armor',      '🛡️ Áo giáp'],
+    ['accessory',  '📿 Phụ kiện'],
+    ['crystal',    '💎 Crystal'],
+  ];
+  return new ActionRowBuilder().addComponents(
+    ...tabs.map(([id, label]) =>
+      new ButtonBuilder()
+        .setCustomId(`shop_tab_${id}`)
+        .setLabel(label)
+        .setStyle(tab === id ? ButtonStyle.Primary : ButtonStyle.Secondary)
+    )
+  );
+}
+
+// ── Tab Crystal Minecraft ─────────────────────────────────────────────────────
+
+function buildCrystalView(player, statuses) {
+  const fields = statuses.map(({ offer, enabled, link, used, remaining, label, resetAt }) => {
+    const limit = Number.isFinite(offer.limit) ? offer.limit : '∞';
+    let value;
+    if (!enabled)    value = '🚧 Chưa kết nối server';
+    else if (!link)  value = '❌ Chưa liên kết DiscordSRV\nGõ `/discord link` trong game';
+    else {
+      value = `✅ Liên kết: **${link.name ?? 'đã liên kết'}**\n📅 ${label}: **${used}/${limit}**` +
+              (Number.isFinite(remaining) ? ` · còn **${remaining}**` : '') +
+              (Number.isFinite(offer.limit) ? ` · làm mới <t:${Math.floor(resetAt / 1000)}:R>` : '');
+    }
+    return { name: `${offer.emoji} ${offer.name} — ${offer.goldPerCrystal} Gold = 1 Crystal`, value, inline: false };
+  });
+
+  const embed = new EmbedBuilder()
+    .setTitle('🏪 Cửa Hàng — 💎 Crystal Minecraft')
+    .setColor(0x1abc9c)
+    .setDescription('Đổi Gold kiếm được trong bot lấy **Crystal** trên server Minecraft.\nCần liên kết tài khoản qua DiscordSRV (`/discord link` trong game).')
+    .addFields(...fields, { name: '💰 Gold của bạn', value: `**${player.gold.toLocaleString()}**` })
+    .setFooter({ text: 'Bấm nút để chọn số lượng · Đơn không giao được sau 24 giờ sẽ được hoàn Gold' });
+
+  const row = new ActionRowBuilder().addComponents(
+    ...statuses.map(({ offer, enabled, link }) =>
+      new ButtonBuilder()
+        .setCustomId(`shop_crystal_${offer.id}`)
+        .setLabel(`${offer.emoji} Mua Crystal ${offer.name}`)
+        .setStyle(link ? ButtonStyle.Success : ButtonStyle.Secondary)
+        .setDisabled(!enabled)
+    )
+  );
+  return { embed, row };
+}
+
+function buildCrystalModal(offer) {
+  return new ModalBuilder()
+    .setCustomId(`shop_crystal_modal_${offer.id}`)
+    .setTitle(`Mua Crystal ${offer.name}`.slice(0, 45))
+    .addComponents(
+      new ActionRowBuilder().addComponents(
+        new TextInputBuilder()
+          .setCustomId('amount')
+          .setLabel(`Số Crystal (${offer.goldPerCrystal} Gold/Crystal, tối đa ${offer.maxPerOrder})`.slice(0, 45))
+          .setStyle(TextInputStyle.Short)
+          .setRequired(true)
+          .setMinLength(1)
+          .setMaxLength(4)
+          .setPlaceholder('1')
+          .setValue('1')
+      )
+    );
 }
 
 // ── Consumable embed ──────────────────────────────────────────────────────────
@@ -188,13 +253,42 @@ async function buildEquipBuyRow(player, type, items) {
 module.exports.handleShopInteraction = async (interaction) => {
   const { customId, user } = interaction;
 
+  // Mua Crystal Minecraft: mở popup nhập số lượng → tạo đơn
+  if (customId.startsWith('shop_crystal_')) {
+    try {
+      const server = customId.replace('shop_crystal_', '');
+      const offer  = X.OFFERS[server];
+      if (!offer) return;
+
+      await interaction.showModal(buildCrystalModal(offer));
+      const submit = await interaction.awaitModalSubmit({
+        time: 120_000,
+        filter: (m) => m.customId === `shop_crystal_modal_${server}` && m.user.id === user.id,
+      }).catch(() => null);
+      if (!submit) return;
+
+      await submit.deferUpdate();
+      const raw    = submit.fields.getTextInputValue('amount').trim();
+      const amount = /^\d+$/.test(raw) ? Number(raw) : NaN;
+
+      const result = await X.purchaseCrystals({ userId: user.id, server, amount });
+
+      const player = await require('../../util/db').getPlayer(user.id);
+      if (player) await showShopTab(submit, player, 'crystal');          // làm mới Gold/hạn mức trên shop
+      return submit.followUp({ content: X.purchaseMessage(result, server, amount), ephemeral: true });
+    } catch (err) {
+      console.error('[Shop] lỗi mua Crystal:', err.message);
+      return;
+    }
+  }
+
   // Tab switch
   if (customId.startsWith('shop_tab_')) {
     const { safeDefer } = require('../../util/safeDefer');
     const ok = await safeDefer(interaction, { update: true });
     if (!ok) return;
     const tab    = customId.replace('shop_tab_', '');
-    const player = await (require('../../util/supabase')).getPlayer(user.id);
+    const player = await (require('../../util/db')).getPlayer(user.id);
     return showShopTab(interaction, player, tab);
   }
 
@@ -206,7 +300,7 @@ module.exports.handleShopInteraction = async (interaction) => {
 
     const itemId      = customId.replace('shop_buy_item_', '');
     const item        = ITEMS[itemId];
-    const { getPlayer, updatePlayer, addItem } = require('../../util/supabase');
+    const { getPlayer, updatePlayer, addItem } = require('../../util/db');
     const freshPlayer = await getPlayer(user.id);
 
     if (freshPlayer.gold < item.price) {
@@ -266,3 +360,7 @@ module.exports.execute = async (interaction) => {
     interaction.editReply({ components: [] }).catch(() => {});
   });
 };
+
+module.exports.buildCrystalView  = buildCrystalView;
+module.exports.buildCrystalModal = buildCrystalModal;
+module.exports.buildTabRow       = buildTabRow;

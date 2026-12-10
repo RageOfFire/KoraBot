@@ -3,8 +3,8 @@ const {
   ActionRowBuilder, ButtonBuilder, ButtonStyle,
   StringSelectMenuBuilder,
 } = require('discord.js');
-const { getPlayer, updatePlayer, addItem } = require('../../util/supabase');
-const { supabase }                         = require('../../util/supabase');
+const { getPlayer, updatePlayer, addItem } = require('../../util/db');
+const { db }                         = require('../../util/db');
 const { getDungeon, DUNGEONS }             = require('../../util/dungeonData');
 
 const MAX_MEMBERS    = 4;
@@ -60,7 +60,7 @@ async function handleCreate(interaction, userId) {
   const dungeon   = getDungeon(dungeonId);
 
   // Tạo session
-  const { data: session } = await supabase
+  const { data: session } = await db
     .from('dungeon_sessions')
     .insert({
       leader_id:  userId,
@@ -72,7 +72,7 @@ async function handleCreate(interaction, userId) {
     .single();
 
   // Thêm leader vào members
-  await supabase.from('dungeon_members').insert({
+  await db.from('dungeon_members').insert({
     session_id: session.id,
     user_id:    userId,
     username:   interaction.user.username,
@@ -87,14 +87,14 @@ async function handleCreate(interaction, userId) {
   const msg   = await interaction.editReply({ embeds: [embed], components: [row] });
 
   // Lưu message_id
-  await supabase.from('dungeon_sessions').update({ message_id: msg.id }).eq('id', session.id);
+  await db.from('dungeon_sessions').update({ message_id: msg.id }).eq('id', session.id);
 
   // Auto-cancel sau 5 phút nếu chưa start
   setTimeout(async () => {
-    const { data: s } = await supabase
+    const { data: s } = await db
       .from('dungeon_sessions').select('status').eq('id', session.id).maybeSingle();
     if (s?.status === 'waiting') {
-      await supabase.from('dungeon_sessions').delete().eq('id', session.id);
+      await db.from('dungeon_sessions').delete().eq('id', session.id);
       await interaction.editReply({
         embeds: [new EmbedBuilder().setColor(0x95a5a6).setTitle('⏰ Party đã hết thời gian chờ!').setDescription('Không đủ người — dungeon bị huỷ.')],
         components: [],
@@ -116,7 +116,7 @@ async function handleJoin(interaction, userId) {
   if (existing) return interaction.editReply({ content: '❌ Bạn đang trong một dungeon party rồi!' });
 
   // Tìm session đang chờ trong channel này
-  const { data: session } = await supabase
+  const { data: session } = await db
     .from('dungeon_sessions')
     .select('*')
     .eq('channel_id', interaction.channelId)
@@ -130,7 +130,7 @@ async function handleJoin(interaction, userId) {
   }
 
   // Kiểm tra số lượng
-  const { data: members } = await supabase
+  const { data: members } = await db
     .from('dungeon_members').select('user_id').eq('session_id', session.id);
 
   if (members.length >= MAX_MEMBERS) {
@@ -138,7 +138,7 @@ async function handleJoin(interaction, userId) {
   }
 
   // Thêm vào party
-  await supabase.from('dungeon_members').insert({
+  await db.from('dungeon_members').insert({
     session_id: session.id,
     user_id:    userId,
     username:   interaction.user.username,
@@ -170,25 +170,25 @@ async function handleLeave(interaction, userId) {
   const memberInfo = await getActiveMember(userId);
   if (!memberInfo) return interaction.editReply({ content: '❌ Bạn không trong party nào!' });
 
-  const { data: session } = await supabase
+  const { data: session } = await db
     .from('dungeon_sessions').select('*').eq('id', memberInfo.session_id).maybeSingle();
 
   if (session?.status !== 'waiting') {
     return interaction.editReply({ content: '❌ Dungeon đã bắt đầu, không thể rời!' });
   }
 
-  await supabase.from('dungeon_members').delete()
+  await db.from('dungeon_members').delete()
     .eq('session_id', session.id).eq('user_id', userId);
 
   // Nếu là leader → chuyển cho người tiếp theo hoặc xóa session
   if (session.leader_id === userId) {
-    const { data: remaining } = await supabase
+    const { data: remaining } = await db
       .from('dungeon_members').select('user_id').eq('session_id', session.id);
 
     if (!remaining?.length) {
-      await supabase.from('dungeon_sessions').delete().eq('id', session.id);
+      await db.from('dungeon_sessions').delete().eq('id', session.id);
     } else {
-      await supabase.from('dungeon_sessions')
+      await db.from('dungeon_sessions')
         .update({ leader_id: remaining[0].user_id }).eq('id', session.id);
     }
   }
@@ -198,7 +198,7 @@ async function handleLeave(interaction, userId) {
   // Refresh lobby
   const dungeon = getDungeon(session.state?.dungeonId);
   const embed   = await buildLobbyEmbed(session.id, dungeon);
-  const { data: newSession } = await supabase
+  const { data: newSession } = await db
     .from('dungeon_sessions').select('*').eq('id', session.id).maybeSingle();
 
   if (newSession) {
@@ -213,7 +213,7 @@ async function handleLeave(interaction, userId) {
 // ── Lobby embed ───────────────────────────────────────────────────────────────
 
 async function buildLobbyEmbed(sessionId, dungeon) {
-  const { data: members } = await supabase
+  const { data: members } = await db
     .from('dungeon_members').select('*').eq('session_id', sessionId);
 
   const memberList = (members ?? []).map((m, i) =>
@@ -252,7 +252,7 @@ function buildLobbyButtons(sessionId, isLeader) {
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 async function getActiveMember(userId) {
-  const { data } = await supabase
+  const { data } = await db
     .from('dungeon_members')
     .select('session_id')
     .eq('user_id', userId)

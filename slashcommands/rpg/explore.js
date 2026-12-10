@@ -1,5 +1,5 @@
 const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
-const { getPlayer, createPlayer }            = require('../../util/supabase');
+const { getPlayer, createPlayer }            = require('../../util/db');
 const {
   EXPLORE_DURATION_MS,
   startExplore,

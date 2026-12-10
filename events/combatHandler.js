@@ -1,6 +1,6 @@
 const { getCombat, updateCombat, endCombat } = require('../util/combatManager');
-const { updatePlayer, addExp, addItem, removeItem } = require('../util/supabase');
-const { supabase } = require('../util/supabase');
+const { updatePlayer, addExp, addItem, removeItem } = require('../util/db');
+const { db } = require('../util/db');
 const { ITEMS } = require('../util/items');
 const { safeDefer } = require('../util/safeDefer');
 const { buildCombatEmbed, buildCombatButtons, buildItemButtons, buildResultEmbed } = require('../util/combatEmbed');
@@ -198,7 +198,7 @@ async function resolveCombatWin(interaction, state, logs = []) {
   await endCombat(userId);
 
   // Lấy player fresh để tránh stale data
-  const { getPlayer } = require('../util/supabase');
+  const { getPlayer } = require('../util/db');
   const freshPlayer = await getPlayer(userId);
 
   await updatePlayer(userId, {

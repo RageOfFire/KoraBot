@@ -1,5 +1,5 @@
 const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
-const { getPlayer, createPlayer, updatePlayer, addItem, addExp } = require('../../util/supabase');
+const { getPlayer, createPlayer, updatePlayer, addItem, addExp } = require('../../util/db');
 
 // ── Cấu hình reward ──────────────────────────────────────────────────────────
 const DAILY_COOLDOWN_MS = 24 * 60 * 60 * 1000; // 24 giờ

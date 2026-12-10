@@ -1,5 +1,5 @@
 const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
-const { getPlayer, updatePlayer }           = require('../../util/supabase');
+const { getPlayer, updatePlayer }           = require('../../util/db');
 
 const GAMBLE_COOLDOWN = 30_000; // 30 giây
 

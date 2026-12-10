@@ -3,7 +3,7 @@ const {
   ActionRowBuilder, ButtonBuilder, ButtonStyle,
   StringSelectMenuBuilder, ComponentType,
 } = require('discord.js');
-const { getPlayer, createPlayer, getInventory } = require('../../util/supabase');
+const { getPlayer, createPlayer, getInventory } = require('../../util/db');
 const { ITEMS }                                  = require('../../util/items');
 const { EQUIPMENT, TYPE_LABEL, TIER_LABEL }      = require('../../util/equipment');
 const { getEquipInventory, equipItem, unequipItem } = require('../../util/equipManager');

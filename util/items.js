@@ -1,6 +1,6 @@
 /**
  * ITEM DEFINITIONS
- * item_id phải khớp với cột item_id trong bảng inventory (Supabase)
+ * item_id phải khớp với cột item_id trong bảng inventory (Firestore)
  */
 const ITEMS = {
   potion: {

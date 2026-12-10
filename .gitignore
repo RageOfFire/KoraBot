@@ -1,3 +1,8 @@
 .env
 node_modules/
 *sqlite
+# Firebase service account (KHÔNG BAO GIỜ commit)
+serviceAccountKey.json
+*-firebase-adminsdk-*.json
+firebase-key*.json
+

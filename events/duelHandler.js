@@ -10,7 +10,7 @@
 
 const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const { safeDefer } = require('../util/safeDefer');
-const { supabase, updatePlayer, addExp }                              = require('../util/supabase');
+const { db, updatePlayer, addExp }                              = require('../util/db');
 
 module.exports = {
   name: 'interactionCreate',
@@ -24,7 +24,7 @@ module.exports = {
     const tarId  = parts[3];
 
     // Lấy session
-    const { data: session } = await supabase
+    const { data: session } = await db
       .from('duel_sessions')
       .select('*')
       .eq('challenger_id', chalId)
@@ -48,7 +48,7 @@ module.exports = {
       const ok = await safeDefer(interaction, { update: true }); if (!ok) return;
 
       if (action === 'decline') {
-        await supabase.from('duel_sessions').delete().eq('id', session.id);
+        await db.from('duel_sessions').delete().eq('id', session.id);
         const embed = new EmbedBuilder()
           .setTitle('❌ Từ Chối Thách Đấu')
           .setColor(0x95a5a6)
@@ -57,7 +57,7 @@ module.exports = {
       }
 
       // Accept → bắt đầu duel
-      await supabase
+      await db
         .from('duel_sessions')
         .update({ status: 'active' })
         .eq('id', session.id);
@@ -97,7 +97,7 @@ module.exports = {
       // 35% thoát thành công trong PvP
       const escaped = Math.random() < 0.35;
       if (escaped) {
-        await supabase.from('duel_sessions').delete().eq('id', session.id);
+        await db.from('duel_sessions').delete().eq('id', session.id);
         const embed = new EmbedBuilder()
           .setTitle('💨 Bỏ Chạy!')
           .setColor(0x95a5a6)
@@ -153,7 +153,7 @@ module.exports = {
     state.turn       = currentTurn === 'challenger' ? 'target' : 'challenger';
     state.turnNumber = (state.turnNumber || 1) + 1;
 
-    await supabase
+    await db
       .from('duel_sessions')
       .update({ state })
       .eq('id', session.id);
@@ -168,7 +168,7 @@ module.exports = {
 // ─── Kết thúc duel ────────────────────────────────────────────────────────────
 
 async function resolveDuelEnd(interaction, session, state, winner, loser, logs) {
-  await supabase.from('duel_sessions').delete().eq('id', session.id);
+  await db.from('duel_sessions').delete().eq('id', session.id);
 
   // Reward: thắng nhận EXP + % gold của thua
   const goldStake  = Math.floor(Math.random() * 30) + 20; // 20-50 gold

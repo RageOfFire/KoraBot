@@ -7,7 +7,7 @@
 
 const { ChannelType, EmbedBuilder } = require('discord.js');
 const { chat, clearHistory }        = require('../util/chatbot');
-const { supabase }                  = require('../util/supabase');
+const { db }                  = require('../util/db');
 
 // Thread tự xóa sau 3 ngày không có tin nhắn mới
 const THREAD_IDLE_DAYS = 3;
@@ -78,7 +78,7 @@ function rescheduleThreadDelete(client, thread, key) {
   if (existing) clearTimeout(existing);
 
   // Cập nhật last_activity trong DB
-  supabase
+  db
     .from('chat_history')
     .update({ updated_at: new Date().toISOString() })
     .eq('conversation_key', key)
@@ -112,7 +112,7 @@ function rescheduleThreadDelete(client, thread, key) {
 
 // Reschedule tất cả thread còn sống khi bot restart
 async function rescheduleAllThreadTimers(client) {
-  const { data: rows } = await supabase
+  const { data: rows } = await db
     .from('chat_history')
     .select('conversation_key, updated_at')
     .like('conversation_key', 'thread_%');

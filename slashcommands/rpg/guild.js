@@ -2,7 +2,7 @@ const {
   SlashCommandBuilder, EmbedBuilder,
   ActionRowBuilder, ButtonBuilder, ButtonStyle,
 } = require('discord.js');
-const { supabase, getPlayer, updatePlayer } = require('../../util/supabase');
+const { db, getPlayer, updatePlayer } = require('../../util/db');
 const {
   getGuild, getGuildByName, getGuildMembers,
   getPlayerGuild, getGuildLevel, getNextLevel, addGuildExp,
@@ -85,14 +85,14 @@ module.exports = {
       const tag  = interaction.options.getString('tag').trim().toUpperCase();
 
       // Kiểm tra tên/tag trùng
-      const { data: nameCheck } = await supabase.from('guilds').select('id').eq('name', name).maybeSingle();
+      const { data: nameCheck } = await db.from('guilds').select('id').eq('name', name).maybeSingle();
       if (nameCheck) return interaction.editReply({ content: `❌ Tên **${name}** đã tồn tại!` });
 
-      const { data: tagCheck } = await supabase.from('guilds').select('id').eq('tag', tag).maybeSingle();
+      const { data: tagCheck } = await db.from('guilds').select('id').eq('tag', tag).maybeSingle();
       if (tagCheck) return interaction.editReply({ content: `❌ Tag **[${tag}]** đã tồn tại!` });
 
       // Tạo guild
-      const { data: guild, error } = await supabase
+      const { data: guild, error } = await db
         .from('guilds')
         .insert({ name, tag, owner_id: userId })
         .select()
@@ -101,7 +101,7 @@ module.exports = {
       if (error) return interaction.editReply({ content: `❌ Lỗi tạo guild: ${error.message}` });
 
       // Thêm owner vào members
-      await supabase.from('guild_members').insert({
+      await db.from('guild_members').insert({
         guild_id: guild.id,
         user_id:  userId,
         username: interaction.user.username,
@@ -187,7 +187,7 @@ module.exports = {
       if (!guild) return interaction.editReply({ content: '❌ Bạn chưa có guild!' });
 
       // Kiểm tra role
-      const { data: myMember } = await supabase
+      const { data: myMember } = await db
         .from('guild_members')
         .select('role')
         .eq('guild_id', guild.id)
@@ -212,7 +212,7 @@ module.exports = {
       }
 
       // Tạo invite
-      const { error } = await supabase
+      const { error } = await db
         .from('guild_invites')
         .upsert(
           { guild_id: guild.id, user_id: target.id, invited_by: userId },
@@ -284,7 +284,7 @@ module.exports = {
       }
 
       await updatePlayer(userId, { gold: player.gold - amount });
-      await supabase
+      await db
         .from('guilds')
         .update({ bank: guild.bank + amount })
         .eq('id', guild.id);
@@ -305,7 +305,7 @@ module.exports = {
       const guild = await getPlayerGuild(userId);
       if (!guild) return interaction.editReply({ content: '❌ Bạn chưa có guild!' });
 
-      const { data: myMember } = await supabase
+      const { data: myMember } = await db
         .from('guild_members')
         .select('role')
         .eq('guild_id', guild.id)
@@ -344,7 +344,7 @@ module.exports = {
 
       // Lưu thời điểm hết hạn buff vào DB — restart-safe
       updates.buff_expires_at = new Date(Date.now() + 60 * 60 * 1000).toISOString();
-      await supabase.from('guilds').update(updates).eq('id', guild.id);
+      await db.from('guilds').update(updates).eq('id', guild.id);
 
       // Schedule reset (in-memory backup, rescheduleGuildBuffs() lo phần restart)
       scheduleGuildBuffReset(guild.id, lvlInfo, 60 * 60 * 1000);
@@ -365,7 +365,7 @@ module.exports = {
         return interaction.editReply({ content: '❌ Owner không thể rời guild! Hãy chuyển ownership hoặc giải tán guild.' });
       }
 
-      await supabase.from('guild_members').delete().eq('user_id', userId);
+      await db.from('guild_members').delete().eq('user_id', userId);
       await updatePlayer(userId, { guild_id: null });
 
       return interaction.editReply({ content: `✅ Bạn đã rời **[${guild.tag}] ${guild.name}**.` });
@@ -379,18 +379,18 @@ module.exports = {
       const guild  = await getPlayerGuild(userId);
       if (!guild) return interaction.editReply({ content: '❌ Bạn chưa có guild!' });
 
-      const { data: myMember } = await supabase
+      const { data: myMember } = await db
         .from('guild_members').select('role').eq('guild_id', guild.id).eq('user_id', userId).maybeSingle();
       if (!['owner', 'officer'].includes(myMember?.role)) {
         return interaction.editReply({ content: '❌ Chỉ Owner/Officer mới có thể kick!' });
       }
 
-      const { data: targetMember } = await supabase
+      const { data: targetMember } = await db
         .from('guild_members').select('role').eq('guild_id', guild.id).eq('user_id', target.id).maybeSingle();
       if (!targetMember) return interaction.editReply({ content: `❌ **${target.username}** không có trong guild!` });
       if (targetMember.role === 'owner') return interaction.editReply({ content: '❌ Không thể kick Owner!' });
 
-      await supabase.from('guild_members').delete().eq('user_id', target.id);
+      await db.from('guild_members').delete().eq('user_id', target.id);
       await updatePlayer(target.id, { guild_id: null });
 
       return interaction.editReply({ content: `✅ Đã kick **${target.username}** khỏi guild.` });
