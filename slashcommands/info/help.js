@@ -1,17 +1,32 @@
 const { EmbedBuilder } = require('discord.js')
-const { getFiles } = require("../../util/functions")
-const fs = require("fs")
+const fs = require('fs')
+const path = require('path')
 
-const run = async ({ client, interaction, prefix }) => {
-	let HelpCMD = 'Tất cả lệnh đều bắt đầu = (' + prefix + ')\n\n';
-	fs.readdirSync('./commands/').forEach((category) => {
-		let commands = getFiles(`./commands/${category}`, ".js")
-		commands.forEach((f) => {
-			const command = require(`../${category}/${f}`)
-			HelpCMD += `🔶${prefix}${command.name}: ${command.description}\n\n`
-		})
-	})
-	HelpCMD += 'Hoặc có thể sử dụng với /';
+function collectSlashCommands(dir, out = []) {
+	if (!fs.existsSync(dir)) return out
+	const entries = fs.readdirSync(dir, { withFileTypes: true })
+	for (const entry of entries) {
+		const fullPath = path.join(dir, entry.name)
+		if (entry.isDirectory()) {
+			collectSlashCommands(fullPath, out)
+		} else if (entry.isFile() && entry.name.endsWith('.js')) {
+			const cmd = require(fullPath)
+			if (cmd?.data?.name) out.push(cmd)
+		}
+	}
+	return out
+}
+
+const run = async ({ client, interaction }) => {
+	const cmds = collectSlashCommands(path.join(__dirname, '..'), [])
+	let HelpCMD = 'Danh sách slash command:\n\n'
+	for (const cmd of cmds) {
+		const data = cmd.data.toJSON()
+		const name = data.name
+		const desc = data.description ?? cmd.description ?? ''
+		HelpCMD += `🔶 /${name}: ${desc}\n\n`
+	}
+
 	const helpEmbed = new EmbedBuilder()
 		.setColor('#faa152')
 		.setTitle('Hướng dẫn')
@@ -23,6 +38,7 @@ const run = async ({ client, interaction, prefix }) => {
 		.setFooter({ text: `Được đề xuất bởi ${interaction.user.tag}`, iconURL: interaction.user.displayAvatarURL() });
 	interaction.reply({ embeds: [helpEmbed] }).catch((err) => {console.log(err)});
 }
+
 
 module.exports = {
 	name: "help",

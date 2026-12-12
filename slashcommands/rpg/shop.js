@@ -35,6 +35,12 @@ async function showShopTab(interaction, player, tab, equipType = 'weapon') {
   const tabButtons = buildTabRow(tab);
 
   if (tab === 'crystal') {
+    if (!isMinecraftBridgeEnabled()) {
+      const embed = buildConsumableEmbed(player);
+      embed.setFooter({ text: 'Crystal Minecraft đang tắt (chưa đặt MC_SECRET_TOWNYRPG / MC_SECRET_CRYSTALSMP).' });
+      return interaction.editReply({ embeds: [embed], components: [tabButtons] });
+    }
+
     const statuses = await X.getShopStatus(player.user_id);
     const view = buildCrystalView(player, statuses);
     return interaction.editReply({ embeds: [view.embed], components: [tabButtons, view.row] });
@@ -57,14 +63,22 @@ async function showShopTab(interaction, player, tab, equipType = 'weapon') {
 
 // ── Hàng nút chọn tab (Discord cho tối đa 5 nút / hàng) ───────────────────────
 
+function isMinecraftBridgeEnabled() {
+  return Object.keys(X.OFFERS).some((id) => X.isEnabled(id));
+}
+
 function buildTabRow(tab) {
   const tabs = [
     ['consumable', '🧪 Vật phẩm'],
     ['weapon',     '⚔️ Vũ khí'],
     ['armor',      '🛡️ Áo giáp'],
     ['accessory',  '📿 Phụ kiện'],
-    ['crystal',    '💎 Crystal'],
   ];
+
+  if (isMinecraftBridgeEnabled()) {
+    tabs.push(['crystal', '💎 Crystal']);
+  }
+
   return new ActionRowBuilder().addComponents(
     ...tabs.map(([id, label]) =>
       new ButtonBuilder()
