@@ -18,7 +18,7 @@ module.exports = {
     .setDescription('🏪 Mua item và trang bị'),
 
   async execute(interaction) {
-    await interaction.deferReply();
+    await interaction.deferReply({ ephemeral: true });
 
     const player = await getPlayer(interaction.user.id);
     if (!player) {
@@ -53,10 +53,13 @@ async function showShopTab(interaction, player, tab, equipType = 'weapon') {
   }
 
   // Equipment tab
-  const type    = tab; // 'weapon' | 'armor' | 'accessory'
-  const items   = BY_TYPE[type];
-  const embed   = await buildEquipEmbed(player, type, items);
-  const buyRow  = await buildEquipBuyRow(player, type, items);
+  const type  = tab; // 'weapon' | 'armor' | 'accessory'
+  const items = BY_TYPE[type].filter((i) => {
+    if (!Number.isFinite(i.level_req)) return true;
+    return player.level >= i.level_req;
+  });
+  const embed  = await buildEquipEmbed(player, type, items);
+  const buyRow = await buildEquipBuyRow(player, type, items);
 
   return interaction.editReply({ embeds: [embed], components: [tabButtons, buyRow] });
 }
@@ -180,12 +183,10 @@ async function buildEquipEmbed(player, type, items) {
   const lines = items.map((item) => {
     if (!item) return null;
     const owned    = ownedSet.has(item.item_id);
-    const locked   = player.level < item.level_req;
     const equipped = player[`equip_${type}`] === item.item_id;
 
     const status = equipped ? ' ✅ **[Đang mặc]**'
       : owned    ? ' 📦 **[Sở hữu]**'
-      : locked   ? ` 🔒 **[Lv.${item.level_req}]**`
       : '';
 
     const priceStr = owned ? '~~đã mua~~' : `💰 **${item.price.toLocaleString()} Gold**`;
@@ -206,7 +207,7 @@ async function buildEquipEmbed(player, type, items) {
       { name: '💰 Gold của bạn', value: `**${player.gold.toLocaleString()}**`, inline: true },
       { name: '⚔️ Level hiện tại', value: `**${player.level}**`, inline: true },
     )
-    .setFooter({ text: '🔒 = chưa đủ level · 📦 = đã sở hữu · ✅ = đang mặc' });
+    .setFooter({ text: '📦 = đã sở hữu · ✅ = đang mặc' });
 }
 
 async function buildEquipBuyRow(player, type, items) {
@@ -217,15 +218,14 @@ async function buildEquipBuyRow(player, type, items) {
   const options = items
     .filter((item) => item && item.item_id)
     .map((item) => {
-      const owned    = ownedSet.has(item.item_id);
-      const locked   = player.level < item.level_req;
-      const equipped = player[`equip_${type}`] === item.item_id;
+    const owned    = ownedSet.has(item.item_id);
+    const equipped = player[`equip_${type}`] === item.item_id;
 
-      const label = owned
-        ? `${TIER_LABEL[item.tier]} ${item.name} ${equipped ? '[Đang mặc]' : '[Sở hữu]'}`
-        : locked
-          ? `🔒 ${item.name} (Lv.${item.level_req})`
-          : `${TIER_LABEL[item.tier]} ${item.name} — ${item.price.toLocaleString()}g`;
+    const label = owned
+      ? `${TIER_LABEL[item.tier]} ${item.name} ${equipped ? '[Đang mặc]' : '[Sở hữu]'}`
+      : `${TIER_LABEL[item.tier]} ${item.name} — ${item.price.toLocaleString()}g`;
+
+
 
       const statDesc = item.stat_bonus
         ? Object.entries(item.stat_bonus)

@@ -36,14 +36,14 @@ async function buyEquipment(userId, itemId) {
   const player = await getPlayer(userId);
   if (!player) return { error: 'Không tìm thấy nhân vật!' };
 
-  // Level check
-  if (player.level < item.level_req) {
-    return { error: `Cần **Level ${item.level_req}** để mua! (Bạn đang Level ${player.level})` };
-  }
-
   // Đã có chưa
   const owned = await hasEquipItem(userId, itemId);
   if (owned) return { error: `Bạn đã có **${item.name}** rồi!` };
+
+  // Level check (chỉ enforce khi level_req hợp lệ)
+  if (Number.isFinite(item.level_req) && player.level < item.level_req) {
+    return { error: `Cần **Level ${item.level_req}** để mua! (Bạn đang Level ${player.level})` };
+  }
 
   // Đủ gold không
   if (player.gold < item.price) {

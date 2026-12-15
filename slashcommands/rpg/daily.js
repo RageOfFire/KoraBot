@@ -25,7 +25,7 @@ module.exports = {
     .setDescription('🎁 Nhận phần thưởng hàng ngày'),
 
   async execute(interaction) {
-    await interaction.deferReply();
+    await interaction.deferReply({ ephemeral: true });
 
     const userId   = interaction.user.id;
     const username = interaction.user.username;

@@ -21,15 +21,19 @@ module.exports = {
     )
     .addSubcommand((sub) =>
       sub
-        .setName('status')
-        .setDescription('📊 Xem trạng thái boss hiện tại')
-    )
-    .addSubcommand((sub) =>
-      sub
         .setName('setchannel')
         .setDescription('📢 [Admin] Đặt channel announce boss')
         .addChannelOption((opt) =>
           opt.setName('channel').setDescription('Channel để announce boss').setRequired(true)
+        )
+    )
+    .addSubcommand((sub) =>
+      sub
+        .setName('setpingrole')
+        .setDescription('📢 [Admin] Role được ping khi spawn boss')
+        .addRoleOption((opt) =>
+          opt.setName('role').setDescription('Role cần ping (trống = không ping ai)')
+            .setRequired(true)
         )
     ),
 
@@ -53,31 +57,21 @@ module.exports = {
       });
     }
 
-    // ── /boss status ──────────────────────────────────────────────────────
-    if (sub === 'status') {
-      await interaction.deferReply();
-      const boss = await getActiveBoss();
-
-      if (!boss) {
-        return interaction.editReply({
-          embeds: [
-            new EmbedBuilder()
-              .setTitle('😴 Không có Boss nào đang hoạt động')
-              .setColor(0x95a5a6)
-              .setDescription('Chờ boss tiếp theo xuất hiện hoặc admin dùng `/boss spawn`!'),
-          ],
-        });
+    // ── /boss setpingrole ──────────────────────────────────────────────────
+    if (sub === 'setpingrole') {
+      if (!interaction.member.permissions.has(PermissionFlagsBits.Administrator)) {
+        return interaction.reply({ content: '❌ Chỉ Admin mới dùng được lệnh này!', ephemeral: true });
       }
+      await interaction.deferReply({ ephemeral: true });
 
-      const { data: participants } = await db
-        .from('boss_participants')
-        .select('*')
-        .eq('boss_id', boss.id)
-        .order('damage', { ascending: false });
+      const role = interaction.options.getRole('role');
+      await db
+        .from('bot_config')
+        .upsert({ key: 'boss_ping_role_id', value: role.id }, { onConflict: 'key' });
 
       return interaction.editReply({
-        embeds:     [buildBossEmbed(boss, participants ?? [])],
-        components: [buildBossButtons(boss.id)],
+        content: `✅ Boss khi spawn sẽ ping role ${role}.
+📌 Nếu muốn không ping ai, xoá key boss_ping_role_id trong DB hoặc set role trống (chưa hỗ trợ UI).`,
       });
     }
 
@@ -86,7 +80,7 @@ module.exports = {
       if (!interaction.member.permissions.has(PermissionFlagsBits.Administrator)) {
         return interaction.reply({ content: '❌ Chỉ Admin mới dùng được lệnh này!', ephemeral: true });
       }
-      await interaction.deferReply();
+      await interaction.deferReply({ ephemeral: true });
 
       const bossName    = interaction.options.getString('name');
       const specificBoss = bossName ? BOSS_POOL.find((b) => b.name === bossName) : null;
@@ -109,11 +103,20 @@ module.exports = {
       let announceMsg;
       try {
         const ch = await interaction.client.channels.fetch(channelId);
+        const { data: pingRoleCfg } = await db
+          .from('bot_config')
+          .select('value')
+          .eq('key', 'boss_ping_role_id')
+          .maybeSingle();
+        const pingRoleId = pingRoleCfg?.value ?? null;
+        const ping = pingRoleId ? `<@&${pingRoleId}> ` : '';
+
         announceMsg = await ch.send({
-          content:    `@everyone\n${flavor}`,
+          content:    `${ping}${flavor}`,
           embeds:     [buildBossEmbed(boss, [])],
           components: [buildBossButtons(boss.id)],
         });
+        await announceMsg.pin().catch(() => {});
 
         await db
           .from('boss_events')

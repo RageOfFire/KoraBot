@@ -145,6 +145,7 @@ module.exports = {
             embeds:     [buildBossDeadEmbed(boss, rewards)],
             components: [],
           });
+          await msg.unpin().catch(() => {});
         } catch (e) {
           console.error('[Boss] Edit message error:', e.message);
         }

@@ -12,7 +12,7 @@ module.exports = {
     .setDescription('🗺️ Khám phá và phiêu lưu — gặp quái hoặc tìm kho báu!'),
 
   async execute(interaction) {
-    await interaction.deferReply();
+    await interaction.deferReply({ ephemeral: true });
 
     const userId   = interaction.user.id;
     const username = interaction.user.username;

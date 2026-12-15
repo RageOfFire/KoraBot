@@ -276,6 +276,14 @@ async function startAutoSpawn(client) {
     return;
   }
 
+  const pingRoleCfg = await db
+    .from('bot_config')
+    .select('value')
+    .eq('key', 'boss_ping_role_id')
+    .maybeSingle();
+
+  const pingRoleId = pingRoleCfg?.value ?? null;
+
   const intervalHours = parseFloat(cfg?.value ?? '6');
   const intervalMs    = intervalHours * 60 * 60 * 1000;
 
@@ -290,11 +298,13 @@ async function startAutoSpawn(client) {
     try {
       const channel = await client.channels.fetch(channelCfg.value);
       const { buildBossEmbed, buildBossButtons } = require('./bossEmbed');
+      const ping = pingRoleId ? `<@&${pingRoleId}> ` : '';
       const msg = await channel.send({
-        content: `@everyone\n${flavor}`,
+        content: `${ping}${flavor}`,
         embeds:  [buildBossEmbed(boss, [])],
         components: [buildBossButtons(boss.id)],
       });
+      await msg.pin().catch(() => {});
       await db
         .from('boss_events')
         .update({ message_id: msg.id })
@@ -337,6 +347,7 @@ function scheduleBossExpiry(client, boss, delayMs) {
       };
 
       if (msg) {
+        await msg.unpin().catch(() => {});
         await msg.edit({ embeds: [expiredEmbed], components: [] }).catch(() => {});
       } else {
         await ch.send({ embeds: [expiredEmbed] }).catch(() => {});

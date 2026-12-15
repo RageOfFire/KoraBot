@@ -130,7 +130,7 @@ module.exports = {
 
     // ── INFO ──────────────────────────────────────────────────────────────────
     if (sub === 'info') {
-      await interaction.deferReply();
+      await interaction.deferReply({ ephemeral: true });
 
       const nameOpt = interaction.options.getString('name');
       let guild;

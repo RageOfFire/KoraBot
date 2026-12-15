@@ -46,7 +46,7 @@ module.exports = {
 // ── CREATE ────────────────────────────────────────────────────────────────────
 
 async function handleCreate(interaction, userId) {
-  await interaction.deferReply();
+  await interaction.deferReply({ ephemeral: true });
 
   const player = await getPlayer(userId);
   if (!player) return interaction.editReply({ content: '❌ Bạn chưa có nhân vật!' });
