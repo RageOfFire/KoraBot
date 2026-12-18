@@ -110,7 +110,7 @@ module.exports = {
         // Refresh profile embed
         const freshPlayer = await getPlayer(userId);
         const { embed: newEmbed, components: newComp } = await buildProfile(freshPlayer, interaction.user);
-        await interaction.editReply({ embeds: [newEmbed], components: newComp });
+        await i.editReply({ embeds: [newEmbed], components: newComp });
       }
     });
 
