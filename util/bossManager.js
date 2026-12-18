@@ -304,7 +304,7 @@ async function startAutoSpawn(client) {
         embeds:  [buildBossEmbed(boss, [])],
         components: [buildBossButtons(boss.id)],
       });
-      await msg.pin().catch(() => {});
+      await msg.pin().catch((e) => console.error('[Boss] Failed to pin auto-spawn message:', e?.message ?? e));
       await db
         .from('boss_events')
         .update({ message_id: msg.id })
@@ -347,7 +347,7 @@ function scheduleBossExpiry(client, boss, delayMs) {
       };
 
       if (msg) {
-        await msg.unpin().catch(() => {});
+        await msg.unpin().catch((e) => console.error('[Boss] Failed to unpin expired boss:', e?.message ?? e));
         await msg.edit({ embeds: [expiredEmbed], components: [] }).catch(() => {});
       } else {
         await ch.send({ embeds: [expiredEmbed] }).catch(() => {});

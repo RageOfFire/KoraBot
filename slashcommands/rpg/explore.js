@@ -15,6 +15,10 @@ module.exports = {
   async execute(interaction) {
     await interaction.deferReply({ ephemeral: true });
 
+    if (!interaction.inGuild()) {
+      return interaction.editReply({ content: '❌ Không hỗ trợ chạy `/explore` trong DM. Hãy dùng trong server (channel text) để bot gửi kết quả qua thread/kênh.' });
+    }
+
     const userId   = interaction.user.id;
     const username = interaction.user.username;
 

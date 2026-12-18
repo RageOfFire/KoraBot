@@ -192,29 +192,12 @@ function scheduleJob(client, job, delayMs) {
           code: dmCode,
           status: dmStatus,
         });
-        // DM bị chặn → tạo private thread để chỉ user xem
+        // DM bị chặn → gửi thẳng vào channel người chơi dùng /explore
         try {
-          const { ChannelType } = require('discord.js');
           const channel = await client.channels.fetch(job.channel_id);
-          if (!channel?.threads) throw new Error('Channel has no threads');
-
-          const thread = await channel.threads.create({
-            name: `🗺️ Explore của ${job.user_id}`.slice(0, 90),
-            type: ChannelType.PrivateThread,
-            autoArchiveDuration: 60,
-            reason: 'Explore result (DM blocked)',
-          });
-
-          await thread.members.add(job.user_id).catch(() => {});
-          await thread.send({ content: `<@${job.user_id}>`, embeds: [dmEmbed] });
+          await channel.send({ content: `<@${job.user_id}>`, embeds: [dmEmbed] });
         } catch (e) {
-          console.error('[Explore] PrivateThread failed:', e?.message ?? e);
-          try {
-            const channel = await client.channels.fetch(job.channel_id);
-            await channel.send({ content: `<@${job.user_id}>`, embeds: [dmEmbed] });
-          } catch (e2) {
-            console.error('[Explore] Cannot notify user:', e2?.message ?? e2);
-          }
+          console.error('[Explore] Cannot notify user in channel:', e?.message ?? e);
         }
       }
     } catch (err) {

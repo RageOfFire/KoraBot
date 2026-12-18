@@ -116,7 +116,7 @@ module.exports = {
           embeds:     [buildBossEmbed(boss, [])],
           components: [buildBossButtons(boss.id)],
         });
-        await announceMsg.pin().catch(() => {});
+        await announceMsg.pin().catch((e) => console.error('[Boss] Failed to pin announce message:', e?.message ?? e));
 
         await db
           .from('boss_events')

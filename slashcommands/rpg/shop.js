@@ -182,8 +182,8 @@ async function buildEquipEmbed(player, type, items) {
 
   const lines = items.map((item) => {
     if (!item) return null;
-    const owned    = ownedSet.has(item.item_id);
-    const equipped = player[`equip_${type}`] === item.item_id;
+    const owned    = ownedSet.has(item.id);
+    const equipped = player[`equip_${type}`] === item.id;
 
     const status = equipped ? ' ✅ **[Đang mặc]**'
       : owned    ? ' 📦 **[Sở hữu]**'
@@ -216,10 +216,10 @@ async function buildEquipBuyRow(player, type, items) {
   const ownedSet  = new Set(ownedList.map((e) => e.item_id));
 
   const options = items
-    .filter((item) => item && item.item_id)
+    .filter((item) => item && item.id)
     .map((item) => {
-    const owned    = ownedSet.has(item.item_id);
-    const equipped = player[`equip_${type}`] === item.item_id;
+    const owned    = ownedSet.has(item.id);
+    const equipped = player[`equip_${type}`] === item.id;
 
     const label = owned
       ? `${TIER_LABEL[item.tier]} ${item.name} ${equipped ? '[Đang mặc]' : '[Sở hữu]'}`
@@ -235,7 +235,7 @@ async function buildEquipBuyRow(player, type, items) {
 
       return {
         label:       label.slice(0, 100),
-        value:       item.item_id,
+        value:       item.id,
         description: statDesc.slice(0, 100),
       };
     })
