@@ -6,7 +6,7 @@ const { getPlayer, updatePlayer } = require('../../util/db');
 const { generateQuestion, TOPICS } = require('../../util/triviaGen');
 
 const TRIVIA_COOLDOWN  = 60_000;   // 60s cooldown người tạo câu hỏi
-const ANSWER_TIME      = 30_000;   // 30s để trả lời
+const ANSWER_TIME      = 180_000;  // 3 phút để trả lời
 const BASE_REWARD      = 100;      // gold thưởng base
 const TOPIC_CHOICES    = TOPICS.slice(0, 10).map((t) => ({ name: t, value: t }));
 

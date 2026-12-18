@@ -57,11 +57,11 @@ module.exports = {
         const currentSlot = freshP[`equip_${type}`];
         const options = typeItems.map((item) => ({
           label:       `${TIER_LABEL[item.tier]} ${item.name}`,
-          value:       item.item_id,
+           value:       item.id,
           description: Object.entries(item.stat_bonus)
             .map(([k, v]) => `+${v} ${k === 'attack' ? 'ATK' : k === 'defense' ? 'DEF' : 'HP Max'}`)
             .join(', '),
-          default:     item.item_id === currentSlot,
+           default:     item.id === currentSlot,
         }));
 
         // Thêm option tháo đồ nếu đang mặc
