@@ -27,6 +27,8 @@ module.exports = {
       if (!player) return interaction.editReply({ content: '❌ Lỗi kết nối database!' });
     }
 
+    let cachedPlayer = player;
+
     const { embed, components } = await buildProfile(player, interaction.user);
     const msg = await interaction.editReply({ embeds: [embed], components });
 
@@ -40,11 +42,10 @@ module.exports = {
 
       // ── Mở menu equip theo slot ──────────────────────────────────────────
       if (i.customId.startsWith('profile_equip_')) {
-        const ok = await safeDefer(i, { ephemeral: true });
+        const ok = await safeDefer(i, { update: true });
         if (!ok) return;
 
         const type     = i.customId.replace('profile_equip_', '');
-        const freshP   = await getPlayer(userId);
         const owned    = await getEquipInventory(userId);
         const typeItems = owned
           .map((e) => EQUIPMENT[e.item_id])
@@ -54,14 +55,14 @@ module.exports = {
           return i.editReply({ content: `❌ Bạn chưa có **${TYPE_LABEL[type]}** nào! Mua ở \`/shop\`.` });
         }
 
-        const currentSlot = freshP[`equip_${type}`];
-        const options = typeItems.map((item) => ({
+        const currentSlot = cachedPlayer[`equip_${type}`];
+        const options = typeItems.slice(0, 25).map((item) => ({
           label:       `${TIER_LABEL[item.tier]} ${item.name}`,
-           value:       item.id,
+          value:       item.id,
           description: Object.entries(item.stat_bonus)
             .map(([k, v]) => `+${v} ${k === 'attack' ? 'ATK' : k === 'defense' ? 'DEF' : 'HP Max'}`)
             .join(', '),
-           default:     item.id === currentSlot,
+          default:     item.id === currentSlot,
         }));
 
         // Thêm option tháo đồ nếu đang mặc
@@ -80,12 +81,12 @@ module.exports = {
             .addOptions(options)
         );
 
-        return i.editReply({ content: `⚔️ **Chọn ${TYPE_LABEL[type]} muốn mặc:**`, components: [row] });
+        return i.message.edit({ content: `⚔️ **Chọn ${TYPE_LABEL[type]} muốn mặc:**`, components: [row] });
       }
 
       // ── Xử lý equip / unequip ────────────────────────────────────────────
       if (i.customId.startsWith('profile_do_equip_')) {
-        const ok = await safeDefer(i, { ephemeral: true });
+        const ok = await safeDefer(i, { update: true });
         if (!ok) return;
 
         const type   = i.customId.replace('profile_do_equip_', '');
@@ -93,24 +94,25 @@ module.exports = {
 
         let result;
         if (itemId === '__unequip__') {
-          result = await unequipItem(userId, type);
-          if (result.error) return i.editReply({ content: `❌ ${result.error}` });
-          await i.editReply({ content: `✅ Đã tháo **${result.item?.name}**!`, components: [] });
+           result = await unequipItem(userId, type);
+           if (result.error) return i.message.edit({ content: `❌ ${result.error}`, components: [] });
+           await i.message.edit({ content: `✅ Đã tháo **${result.item?.name}**!`, components: [] });
         } else {
-          result = await equipItem(userId, itemId);
-          if (result.error) return i.editReply({ content: `❌ ${result.error}` });
+           result = await equipItem(userId, itemId);
+           if (result.error) return i.message.edit({ content: `❌ ${result.error}`, components: [] });
 
           const statStr = Object.entries(result.item.stat_bonus)
             .map(([k, v]) => `+${v} ${k === 'attack' ? 'ATK' : k === 'defense' ? 'DEF' : 'HP Max'}`)
             .join(', ');
           const oldStr  = result.oldItem ? ` (thay **${result.oldItem.name}**)` : '';
-          await i.editReply({ content: `✅ Đã mặc **${result.item.name}**${oldStr}!\n> ${statStr}`, components: [] });
+           await i.message.edit({ content: `✅ Đã mặc **${result.item.name}**${oldStr}!\n> ${statStr}`, components: [] });
         }
 
         // Refresh profile embed
         const freshPlayer = await getPlayer(userId);
+        cachedPlayer = freshPlayer;
         const { embed: newEmbed, components: newComp } = await buildProfile(freshPlayer, interaction.user);
-        await i.editReply({ embeds: [newEmbed], components: newComp });
+        await i.message.edit({ embeds: [newEmbed], components: newComp });
       }
     });
 
