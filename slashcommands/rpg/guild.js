@@ -66,7 +66,7 @@ module.exports = {
 
     // ── CREATE ────────────────────────────────────────────────────────────────
     if (sub === 'create') {
-      await interaction.deferReply({ ephemeral: true });
+      await interaction.deferReply();
 
       const player = await getPlayer(userId);
       if (!player) return interaction.editReply({ content: '❌ Bạn chưa có nhân vật!' });
@@ -130,7 +130,7 @@ module.exports = {
 
     // ── INFO ──────────────────────────────────────────────────────────────────
     if (sub === 'info') {
-      await interaction.deferReply({ ephemeral: true });
+      await interaction.deferReply();
 
       const nameOpt = interaction.options.getString('name');
       let guild;
@@ -177,7 +177,7 @@ module.exports = {
 
     // ── INVITE ────────────────────────────────────────────────────────────────
     if (sub === 'invite') {
-      await interaction.deferReply({ ephemeral: true });
+      await interaction.deferReply();
 
       const target = interaction.options.getUser('user');
       if (target.id === userId) return interaction.editReply({ content: '❌ Không mời chính mình!' });
@@ -270,7 +270,7 @@ module.exports = {
 
     // ── DEPOSIT ───────────────────────────────────────────────────────────────
     if (sub === 'deposit') {
-      await interaction.deferReply({ ephemeral: true });
+      await interaction.deferReply();
 
       const amount = interaction.options.getInteger('amount');
       const player = await getPlayer(userId);
@@ -300,7 +300,7 @@ module.exports = {
 
     // ── BUFF ──────────────────────────────────────────────────────────────────
     if (sub === 'buff') {
-      await interaction.deferReply({ ephemeral: true });
+      await interaction.deferReply();
 
       const guild = await getPlayerGuild(userId);
       if (!guild) return interaction.editReply({ content: '❌ Bạn chưa có guild!' });
@@ -356,7 +356,7 @@ module.exports = {
 
     // ── LEAVE ─────────────────────────────────────────────────────────────────
     if (sub === 'leave') {
-      await interaction.deferReply({ ephemeral: true });
+      await interaction.deferReply();
 
       const guild = await getPlayerGuild(userId);
       if (!guild) return interaction.editReply({ content: '❌ Bạn chưa có guild!' });
@@ -373,7 +373,7 @@ module.exports = {
 
     // ── KICK ──────────────────────────────────────────────────────────────────
     if (sub === 'kick') {
-      await interaction.deferReply({ ephemeral: true });
+      await interaction.deferReply();
 
       const target = interaction.options.getUser('user');
       const guild  = await getPlayerGuild(userId);

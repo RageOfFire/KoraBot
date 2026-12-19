@@ -11,7 +11,7 @@ module.exports = {
     ),
 
   async execute(interaction) {
-    await interaction.deferReply({ ephemeral: true });
+    await interaction.deferReply();
 
     const target = interaction.options.getUser('user') ?? interaction.user;
     const player = await getPlayer(target.id);

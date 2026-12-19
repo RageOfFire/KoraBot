@@ -23,6 +23,8 @@ function buildCombatEmbed(state, logMessage = '') {
   // Active buffs display
   const buffLines = [];
   if (buffs.attack_buff) buffLines.push(`⚗️ Attack Buff (${buffs.attack_buff.turnsLeft} lượt còn lại)`);
+  if (buffs.def_buff) buffLines.push(`🛡️ Defense Buff (+${buffs.def_buff.addDefense}, ${buffs.def_buff.turnsLeft} lượt còn lại)`);
+  if (buffs.def_counter_cd) buffLines.push(`🛡️ Phản đòn hồi chiêu: ${buffs.def_counter_cd.turnsLeft} lượt`);
   if (buffs.smoke_active) buffLines.push(`💨 Smoke Bomb sẵn sàng!`);
 
   const embed = new EmbedBuilder()
@@ -59,7 +61,7 @@ function buildCombatEmbed(state, logMessage = '') {
  * Build action row buttons
  * disableAll: true khi combat kết thúc
  */
-function buildCombatButtons(disableAll = false) {
+function buildCombatButtons(disableAll = false, disableDefend = false) {
   return new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId('combat_attack')
@@ -71,7 +73,7 @@ function buildCombatButtons(disableAll = false) {
       .setCustomId('combat_defend')
       .setLabel('🛡️ Phòng thủ')
       .setStyle(ButtonStyle.Primary)
-      .setDisabled(disableAll),
+      .setDisabled(disableAll || disableDefend),
 
     new ButtonBuilder()
       .setCustomId('combat_run')
@@ -93,45 +95,65 @@ function buildCombatButtons(disableAll = false) {
  */
 function buildItemButtons(inventory) {
   const { ITEMS } = require('./items');
-  const row = new ActionRowBuilder();
-
   const combatItems = inventory.filter(
     (slot) => ITEMS[slot.item_id]?.usable_in_combat && slot.quantity > 0
   );
 
   if (combatItems.length === 0) {
-    row.addComponents(
-      new ButtonBuilder()
-        .setCustomId('item_none')
-        .setLabel('Không có item')
-        .setStyle(ButtonStyle.Secondary)
-        .setDisabled(true),
+    return [
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setCustomId('item_none')
+          .setLabel('Không có item')
+          .setStyle(ButtonStyle.Secondary)
+          .setDisabled(true),
+        new ButtonBuilder()
+          .setCustomId('combat_back')
+          .setLabel('↩️ Quay lại')
+          .setStyle(ButtonStyle.Secondary)
+      ),
+    ];
+  }
+
+  const rows = [];
+  let i = 0;
+  while (i < combatItems.length) {
+    const row = new ActionRowBuilder();
+    const slice = combatItems.slice(i, i + 5);
+
+    slice.forEach((slot) => {
+      const item = ITEMS[slot.item_id];
+      row.addComponents(
+        new ButtonBuilder()
+          .setCustomId(`use_item_${slot.item_id}`)
+          .setLabel(`${item.name} (${slot.quantity})`)
+          .setStyle(ButtonStyle.Success)
+      );
+    });
+
+    rows.push(row);
+    i += 5;
+  }
+
+  if (combatItems.length % 5 !== 0) {
+    rows[rows.length - 1].addComponents(
       new ButtonBuilder()
         .setCustomId('combat_back')
         .setLabel('↩️ Quay lại')
         .setStyle(ButtonStyle.Secondary)
     );
-    return row;
+  } else {
+    rows.push(
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setCustomId('combat_back')
+          .setLabel('↩️ Quay lại')
+          .setStyle(ButtonStyle.Secondary)
+      )
+    );
   }
 
-  combatItems.slice(0, 3).forEach((slot) => {
-    const item = ITEMS[slot.item_id];
-    row.addComponents(
-      new ButtonBuilder()
-        .setCustomId(`use_item_${slot.item_id}`)
-        .setLabel(`${item.name} (${slot.quantity})`)
-        .setStyle(ButtonStyle.Success)
-    );
-  });
-
-  row.addComponents(
-    new ButtonBuilder()
-      .setCustomId('combat_back')
-      .setLabel('↩️ Quay lại')
-      .setStyle(ButtonStyle.Secondary)
-  );
-
-  return row;
+  return rows;
 }
 
 /**

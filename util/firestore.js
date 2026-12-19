@@ -113,11 +113,13 @@ const CONFIG = {
       equip_weapon: null, equip_armor: null, equip_accessory: null,
       last_gamble: null, stat_gamble_win: 0, stat_gamble_loss: 0,
       stat_trivia_win: 0, stat_trivia_gold: 0, stat_dungeon_clear: 0,
+      equipped_skill_id: null,
     }),
   },
   inventory:           { key: ['user_id', 'item_id'], ids: true, defaults: () => ({ quantity: 1 }) },
   equipment_inventory: { key: ['user_id', 'item_id'], ids: true, defaults: () => ({ obtained_at: now() }) },
   explore_jobs:        { key: ['user_id'], ids: true, defaults: () => ({ collected: false, result: null }) },
+  skill_unlocks:      { key: ['user_id', 'skill_id'], ids: true, defaults: () => ({ unlocked_at: now() }) },
   duel_sessions:       { ids: true, defaults: () => ({ message_id: null, status: 'pending', state: null, created_at: now() }) },
   boss_events: {
     ids: true,

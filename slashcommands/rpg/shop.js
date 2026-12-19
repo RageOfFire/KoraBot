@@ -10,7 +10,19 @@ const { EQUIPMENT, BY_TYPE, TYPE_LABEL, TIER_LABEL } = require('../../util/equip
 const { buyEquipment, hasEquipItem, getEquipInventory } = require('../../util/equipManager');
 const X = require('../../util/exchange');
 
-const SHOP_ITEMS = ['potion', 'attack_brew', 'smoke_bomb'];
+const SHOP_ITEMS = [
+  'potion',
+  'small_potion',
+  'big_potion',
+  'percent_heal',
+  'full_heal',
+  'attack_brew',
+  'berserk_serum',
+  'defense_tonic',
+  'smoke_bomb',
+  'poison_vial',
+  'stun_turn',
+];
 
 module.exports = {
   data: new SlashCommandBuilder()

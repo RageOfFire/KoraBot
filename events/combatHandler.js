@@ -5,6 +5,7 @@ const { ITEMS } = require('../util/items');
 const { safeDefer } = require('../util/safeDefer');
 const { buildCombatEmbed, buildCombatButtons, buildItemButtons, buildResultEmbed } = require('../util/combatEmbed');
 const { addGuildExp } = require('../util/guildManager');
+const { applyCombatSkill } = require('../util/combatSkillFacade');
 
 module.exports = {
   name: 'interactionCreate',
@@ -44,8 +45,12 @@ module.exports = {
 
 // ── ATTACK ────────────────────────────────────────────────────────────────────
 async function handleAttack(interaction, state) {
+  const skillName = state?.equipped_skill_id ? `✨ Skill: ${state.equipped_skill_id}` : '';
+
   let { player, enemy, buffs } = state;
   const logs = [];
+
+  const effectiveDefense = buffs.def_buff?.addDefense ? player.defense + buffs.def_buff.addDefense : player.defense;
 
   let playerDmg = calcDamage(player.attack, enemy.defense);
   if (buffs.attack_buff) {
@@ -66,7 +71,18 @@ async function handleAttack(interaction, state) {
     return resolveCombatWin(interaction, { ...state, player, enemy, buffs }, logs);
   }
 
-  const enemyDmg = calcDamage(enemy.attack, player.defense);
+  const status = applyEnemyTurnEffects(enemy, buffs, logs);
+  if (enemy.hp <= 0) {
+    enemy.hp = 0;
+    return resolveCombatWin(interaction, { ...state, player, enemy, buffs }, logs);
+  }
+  if (status.stunned) {
+    const newState = await updateCombat(state.userId, { player, enemy, buffs, turn: state.turn + 1 });
+    await interaction.editReply({ embeds: [buildCombatEmbed(newState, logs.join('\n'))], components: [buildCombatButtons()] });
+    return;
+  }
+
+  const enemyDmg = calcDamage(enemy.attack, effectiveDefense);
   player.hp -= enemyDmg;
   logs.push(`👹 **${enemy.name}** phản công gây **${enemyDmg}** sát thương!`);
 
@@ -84,9 +100,51 @@ async function handleDefend(interaction, state) {
   let { player, enemy, buffs } = state;
   const logs = [];
 
-  const reducedDmg = Math.max(1, Math.floor(calcDamage(enemy.attack, player.defense) * 0.5));
-  player.hp -= reducedDmg;
+  if (buffs.def_counter_cd?.turnsLeft) {
+    buffs.def_counter_cd.turnsLeft -= 1;
+    if (buffs.def_counter_cd.turnsLeft <= 0) delete buffs.def_counter_cd;
+  }
+
+  const status = applyEnemyTurnEffects(enemy, buffs, logs);
+  if (enemy.hp <= 0) {
+    enemy.hp = 0;
+    return resolveCombatWin(interaction, { ...state, player, enemy, buffs }, logs);
+  }
+  if (status.stunned) {
+    const newState = await updateCombat(state.userId, { player, enemy, buffs, turn: state.turn + 1 });
+    await interaction.editReply({ embeds: [buildCombatEmbed(newState, logs.join('\n'))], components: [buildCombatButtons()] });
+    return;
+  }
+
+  const defendingDefense = buffs.def_buff?.addDefense ? player.defense + buffs.def_buff.addDefense : player.defense;
+  const reducedDmg = Math.max(1, Math.floor(calcDamage(enemy.attack, defendingDefense) * 0.5));
+
   logs.push('🛡️ Bạn vào thế phòng thủ!');
+
+  const canCounter = !buffs.def_counter_cd;
+  const counterChance = 0.15;
+  const counterRoll = Math.random() < counterChance;
+
+  if (canCounter && counterRoll) {
+    const counterDmg = Math.max(1, Math.floor(calcDamage(player.attack, enemy.defense) * 0.5));
+    enemy.hp -= counterDmg;
+    logs.push(`🛡️ **Phản đòn thành công!** Né **100%** sát thương.`);
+    logs.push(`⚔️ Bạn phản công gây **${counterDmg}** sát thương (50% sát thương bản thân)!`);
+
+    buffs.def_counter_cd = { turnsLeft: 3 };
+
+    enemy.hp = Math.max(0, enemy.hp);
+    if (enemy.hp <= 0) {
+      enemy.hp = 0;
+      return resolveCombatWin(interaction, { ...state, player, enemy, buffs }, logs);
+    }
+
+    const newState = await updateCombat(state.userId, { player, enemy, buffs, turn: state.turn + 1 });
+    await interaction.editReply({ embeds: [buildCombatEmbed(newState, logs.join('\n'))], components: [buildCombatButtons()] });
+    return;
+  }
+
+  player.hp -= reducedDmg;
   logs.push(`👹 **${enemy.name}** tấn công nhưng chỉ gây **${reducedDmg}** sát thương (giảm 50%)!`);
 
   if (player.hp <= 0) {
@@ -129,7 +187,20 @@ async function handleRun(interaction, state) {
     });
   }
 
-  const enemyDmg = calcDamage(enemy.attack, player.defense);
+  const effectiveDefense = buffs.def_buff?.addDefense ? player.defense + buffs.def_buff.addDefense : player.defense;
+
+  const status = applyEnemyTurnEffects(enemy, buffs, logs);
+  if (enemy.hp <= 0) {
+    enemy.hp = 0;
+    return resolveCombatWin(interaction, { ...state, player, enemy, buffs }, logs);
+  }
+  if (status.stunned) {
+    const newState = await updateCombat(state.userId, { player, enemy, buffs, turn: state.turn + 1 });
+    await interaction.editReply({ embeds: [buildCombatEmbed(newState, logs.join('\n'))], components: [buildCombatButtons()] });
+    return;
+  }
+
+  const enemyDmg = calcDamage(enemy.attack, effectiveDefense);
   player.hp -= enemyDmg;
   logs.push('👟 Bạn cố chạy nhưng **thất bại!**');
   logs.push(`👹 **${enemy.name}** tấn công khi bạn quay lưng gây **${enemyDmg}** sát thương!`);
@@ -145,9 +216,9 @@ async function handleRun(interaction, state) {
 
 // ── ITEM MENU ─────────────────────────────────────────────────────────────────
 async function handleItemMenu(interaction, state) {
-  await interaction.editReply({
+    await interaction.editReply({
     embeds: [buildCombatEmbed(state, '🎒 **Chọn item muốn dùng:**')],
-    components: [buildItemButtons(state.inventory)],
+    components: buildItemButtons(state.inventory),
   });
 }
 
@@ -177,10 +248,18 @@ async function handleUseItem(interaction, state, itemId) {
 
   if (result.buffKey) buffs[result.buffKey] = result.buffValue;
 
-  const enemyDmg = calcDamage(state.enemy.attack, player.defense);
-  if (state.enemy.hp > 0) {
+  const enemy = state.enemy;
+  const effectiveDefense = buffs.def_buff?.addDefense ? player.defense + buffs.def_buff.addDefense : player.defense;
+
+  const status = enemy.hp > 0 ? applyEnemyTurnEffects(enemy, buffs, logs) : { stunned: false };
+  if (enemy.hp <= 0) {
+    enemy.hp = 0;
+    return resolveCombatWin(interaction, { ...state, player, enemy, buffs }, logs);
+  }
+  if (!status.stunned) {
+    const enemyDmg = calcDamage(enemy.attack, effectiveDefense);
     player.hp -= enemyDmg;
-    logs.push(`👹 **${state.enemy.name}** tấn công gây **${enemyDmg}** sát thương!`);
+    logs.push(`👹 **${enemy.name}** tấn công gây **${enemyDmg}** sát thương!`);
   }
 
   if (player.hp <= 0) {
@@ -252,6 +331,38 @@ async function resolveCombatLose(interaction, state, logs = []) {
     })],
     components: [],
   });
+}
+
+function applyEnemyTurnEffects(enemy, buffs, logs) {
+  const status = { stunned: false };
+
+  const poison = buffs.poison_enemy;
+  if (poison && Number.isFinite(poison.damagePerTurn) && poison.damagePerTurn > 0) {
+    const poisonDmg = Math.max(1, Math.floor(poison.damagePerTurn));
+    enemy.hp -= poisonDmg;
+    logs.push(`☠️ **${enemy.name}** bị nhiễm độc, mất **${poisonDmg} HP**!`);
+
+    poison.turnsLeft -= 1;
+    if (poison.turnsLeft <= 0) {
+      delete buffs.poison_enemy;
+      logs.push(`☠️ Nhiễm độc đã hết hiệu lực.`);
+    }
+  }
+
+  const stun = buffs.stun_enemy;
+  if (stun && Number.isFinite(stun.turnsLeft) && stun.turnsLeft > 0) {
+    status.stunned = true;
+    stun.turnsLeft -= 1;
+    if (stun.turnsLeft <= 0) {
+      delete buffs.stun_enemy;
+      logs.push(`⛔ **${enemy.name}** đã hết bị cấm hành động.`);
+    } else {
+      logs.push(`⛔ **${enemy.name}** bị cấm hành động!`);
+    }
+  }
+
+  enemy.hp = Math.max(0, enemy.hp);
+  return status;
 }
 
 function calcDamage(attack, defense) {

@@ -152,6 +152,7 @@ module.exports = {
         turn:       'challenger',
         turnNumber: 1,
         log:        [],
+        buffs:      { challenger: {}, target: {} },
       },
     });
   },

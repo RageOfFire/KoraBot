@@ -46,7 +46,7 @@ module.exports = {
 // ── CREATE ────────────────────────────────────────────────────────────────────
 
 async function handleCreate(interaction, userId) {
-  await interaction.deferReply({ ephemeral: true });
+  await interaction.deferReply();
 
   const player = await getPlayer(userId);
   if (!player) return interaction.editReply({ content: '❌ Bạn chưa có nhân vật!' });
@@ -106,7 +106,7 @@ async function handleCreate(interaction, userId) {
 // ── JOIN ──────────────────────────────────────────────────────────────────────
 
 async function handleJoin(interaction, userId) {
-  await interaction.deferReply({ ephemeral: true });
+  await interaction.deferReply();
 
   const player = await getPlayer(userId);
   if (!player) return interaction.editReply({ content: '❌ Bạn chưa có nhân vật!' });
@@ -165,7 +165,7 @@ async function handleJoin(interaction, userId) {
 // ── LEAVE ─────────────────────────────────────────────────────────────────────
 
 async function handleLeave(interaction, userId) {
-  await interaction.deferReply({ ephemeral: true });
+  await interaction.deferReply();
 
   const memberInfo = await getActiveMember(userId);
   if (!memberInfo) return interaction.editReply({ content: '❌ Bạn không trong party nào!' });
